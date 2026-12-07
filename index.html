@@ -2415,11 +2415,11 @@ function tdGroups(){
     const rest=open.filter(t=>!tdLate(t)),weeks=[...new Set(rest.map(t=>t.end?weekOf(t.end):999))].sort((a,b)=>a-b),nu=weekOf(todayStr());
     weeks.forEach(w=>groups.push({id:'w'+w,titel:w===999?'Zonder deadline':`${w===nu?'Deze week · ':w===nu+1?'Volgende week · ':''}W${w} (${fmtD(weekStart(w))} – ${fmtD(fromDay(w*7-1))})`,items:rest.filter(t=>(t.end?weekOf(t.end):999)===w).sort(tdSort(key))}));
   }
-  return {per,key,groups,all,open,done:all.filter(tdDone).sort((a,b)=>(b.klaarOp||b.end||'').localeCompare(a.klaarOp||a.end||''))};
+  return {per,key,groups,all,open,done:all.filter(tdDone).sort((a,b)=>(a.end||'9999').localeCompare(b.end||'9999')||(a.start||'').localeCompare(b.start||''))};
 }
 function tdRow(t,g,per){
   const done=tdDone(t),last=(t.herpl||[]).slice(-1)[0];
-  const info=[per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
+  const info=[done&&per!=='fase'&&t.end?'W'+weekOf(t.end):'',per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
   return `<tr class="${done?'td-klaar':''}"><td class="cb"><input type="checkbox" class="chkb" data-todo="${t.id}" ${done?'checked':''} aria-label="Klaar: ${esc(t.naam)}" title="Vink af als de taak klaar is"></td>
     <td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="td-info">${info}</div></td>
     <td class="td-wie">${esc(t.owners.map(o=>o==='Team'?'Hele team':o).join(', ')||'–')}</td>
