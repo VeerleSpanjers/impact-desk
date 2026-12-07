@@ -512,7 +512,7 @@ table.tbl tfoot td.stk{background:#f8faff}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;flex:none}
 
 /* planning */
-.phstrip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:6px}
+.phstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-bottom:6px}
 .phc{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);text-align:left;border-top:5px solid var(--c)}
 .phc:hover{border-color:var(--c)}
 .phc .l{display:flex;align-items:center;gap:8px;font-weight:800}
@@ -764,10 +764,11 @@ const FASES=[
   {id:'Analyze', letter:'A',per:'14 sep – 9 okt',c:'#7a4dd8',txt:'Knelpunten en programma van eisen'},
   {id:'Improve', letter:'I',per:'28 sep – 18 dec',c:'#e8590c',txt:'Aanvraagroute, training, campagne, showroom'},
   {id:'Control', letter:'C',per:'12 okt – 18 dec',c:'#1a8a4f',txt:'Meten, evalueren en overdragen'},
-  {id:'Afronding',letter:'+',per:'14 dec – 8 jan',c:'#5a6479',txt:'Overdracht en afstudeerdossier'}
+  {id:'Afronding',letter:'+',per:'14 dec – 8 jan',c:'#d9a400',txt:'Overdracht en afstudeerdossier'},
+  {id:'Begeleidingsuren',letter:'B',per:'7 sep – 18 dec',c:'#5a6479',txt:'Uren voor begeleiding'}
 ];
 const FCOL=Object.fromEntries(FASES.map(f=>[f.id,f.c]));
-const SWATCH=['#0a3fd6','#00829b','#7a4dd8','#e8590c','#1a8a4f','#5a6479','#c62828','#d6338a'];
+const SWATCH=['#0a3fd6','#00829b','#7a4dd8','#e8590c','#1a8a4f','#d9a400','#5a6479'];
 const milestones=()=>S.meet.filter(m=>m.datum&&m.status!=='Vervallen'&&toDay(m.datum)>=0&&toDay(m.datum)<TLDAYS).sort((a,b)=>a.datum.localeCompare(b.datum));
 const HOLIDAYS=[['2026-10-19','2026-10-25','Herfstvakantie (W8)'],['2026-12-21','2027-01-03','Kerstvakantie (W17–18)']];
 const DAYW=8, TLDAYS=154, GW=TLDAYS*DAYW;
@@ -947,6 +948,14 @@ function migrate(){
   if(!S.wait)S.wait=defaults().wait;
   if(!S.bes)S.bes=[];
   if(!S.los)S.los=[];
+  if(!S.faseV){   // de afrondingstaken blijven Afronding; andere taken in die grijze fase zijn Begeleidingsuren
+    const AFR=['Overdrachtsgesprek met nieuwe eigenaar en manager','Nazorgmeting kanaalaandeel','Afstudeerdossier afronden en inleveren'];
+    (S.plan||[]).forEach(t=>{
+      if(t.fase==='Afronding'&&!AFR.includes(t.naam))t.fase='Begeleidingsuren';
+      const k=String(t.kleur||'').toLowerCase();if(k==='#c62828')t.kleur='#d9a400';if(k==='#d6338a')t.kleur=null;
+    });
+    S.faseV=1;
+  }
   if(!S.aanwUit)S.aanwUit=['Daan'];   // Daan staat niet in het aanwezigheidsoverzicht van de meetings (wel in de taken)
   if(!S.log)S.log=logSeed();
   if(!S.meetings)S.meetings=defaults().meetings;
@@ -2396,7 +2405,7 @@ BIND['los.sum']=()=>{
 /* Legenda bij de gekleurde blokjes: standaard de kleur van de fase; eigen kleuren kun je zelf benoemen */
 function kleurLegenda(){
   const fase=FASES.map(f=>f.c.toLowerCase()),eigen=[...new Set(S.plan.map(t=>(t.kleur||'').toLowerCase()).filter(c=>c&&!fase.includes(c)))];
-  return `<div class="kleg"><b>Kleurcodes (fase):</b>${FASES.map(f=>`<span title="${esc(f.id==='Afronding'?'Begeleidingsuren':f.txt)}"><i class="dot" style="background:${f.c}"></i>${f.id==='Afronding'?'Begeleidingsuren':f.id}</span>`).join('')}${eigen.map(c=>`<span><i class="dot" style="background:${esc(c)}"></i><input type="text" data-kleur="${esc(c)}" value="${esc((S.kleurNaam||{})[c]||'')}" placeholder="Eigen kleur: wat is dit?" aria-label="Betekenis van deze eigen kleur"></span>`).join('')}</div>`;
+  return `<div class="kleg"><b>Kleurcodes (fase):</b>${FASES.map(f=>`<span title="${esc(f.txt)}"><i class="dot" style="background:${f.c}"></i>${f.id}</span>`).join('')}${eigen.map(c=>`<span><i class="dot" style="background:${esc(c)}"></i><input type="text" data-kleur="${esc(c)}" value="${esc((S.kleurNaam||{})[c]||'')}" placeholder="Eigen kleur: wat is dit?" aria-label="Betekenis van deze eigen kleur"></span>`).join('')}</div>`;
 }
 function viewTaken(){
   if((UI.f.tkview||'persoon')==='pakket')return viewPakketten();
