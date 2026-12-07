@@ -137,6 +137,7 @@ table.mt.crit tr.crit-tot td{border-top:2px solid var(--line)}
 table.tbl.td td{vertical-align:middle}
 table.tbl.td td.cb{width:44px}
 table.tbl.td th:nth-child(2){width:44%}
+.tbl.td tr.td-week td{background:#f5f7fb;font-weight:800;font-size:12.5px;color:var(--muted);padding-top:6px;padding-bottom:6px}
 .td-info{font-size:12px;color:var(--muted);margin-left:16px}
 .td-herpl{color:var(--warn);font-weight:700}
 .td-wie{font-size:13px}
@@ -2419,7 +2420,7 @@ function tdGroups(){
 }
 function tdRow(t,g,per){
   const done=tdDone(t),last=(t.herpl||[]).slice(-1)[0];
-  const info=[done&&per!=='fase'&&t.end?'W'+weekOf(t.end):'',per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
+  const info=[per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
   return `<tr class="${done?'td-klaar':''}"><td class="cb"><input type="checkbox" class="chkb" data-todo="${t.id}" ${done?'checked':''} aria-label="Klaar: ${esc(t.naam)}" title="Vink af als de taak klaar is"></td>
     <td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="td-info">${info}</div></td>
     <td class="td-wie">${esc(t.owners.map(o=>o==='Team'?'Hele team':o).join(', ')||'–')}</td>
@@ -2432,6 +2433,12 @@ function viewTodo(){
   const G=tdGroups(),who=UI.f.tdwho||'',toon=UI.f.tddone==='1';
   const head='<thead><tr><th></th><th>Taak</th><th>Wie</th><th>Deadline</th><th>Voortgang</th><th>Prioriteit</th><th>Volgorde</th></tr></thead>';
   const blok=(g,titel,items,cls)=>`<h3 class="sec-title${cls?' '+cls:''}">${titel} <span class="muted">· ${items.length}</span></h3><div class="tw"><table class="tbl td">${head}<tbody>${items.map(t=>tdRow(t,g,G.per)).join('')}</tbody></table></div>`;
+  const klaarBlok=()=>{
+    const sleutel=t=>G.per==='fase'?t.fase:(t.end?weekOf(t.end):999);
+    const keys=G.per==='fase'?FASES.map(f=>f.id).filter(f=>G.done.some(t=>t.fase===f)):[...new Set(G.done.map(sleutel))];
+    const naam=k=>G.per==='fase'?k:k===999?'Zonder deadline':`W${k} (${fmtD(weekStart(k))} – ${fmtD(fromDay(k*7-1))})`;
+    return `<h3 class="sec-title">Klaar <span class="muted">· ${G.done.length}</span></h3><div class="tw"><table class="tbl td">${head}${keys.map(k=>{const l=G.done.filter(t=>sleutel(t)===k);return `<tbody><tr class="td-week"><td colspan="7">${esc(naam(k))} · ${l.length}</td></tr>${l.map(t=>tdRow(t,'klaar',G.per)).join('')}</tbody>`}).join('')}</table></div>`;
+  };
   const chip=(act,val,on,txt)=>`<button class="chip${on?' on':''}" data-act="${act}" data-id="${val}">${txt}</button>`;
   return `<div class="panel-head"><div><h2>To-dolijst</h2><p>Dezelfde taken als in de planning en het Takenoverzicht. Vink af, zet de prioriteit en bepaal de volgorde.</p></div></div>
   <div class="toolbar"><div class="chips" role="group" aria-label="Indeling">${chip('tdgroup','week',G.per==='week','Per week')}${chip('tdgroup','fase',G.per==='fase','Per fase')}</div>
@@ -2440,7 +2447,7 @@ function viewTodo(){
     <button class="btn cta sm" data-act="addtask" data-id="${esc(who)}">${icon('plus',16)}Taak toevoegen</button></div>
   <p class="muted td-sum">${G.open.length} open · <span class="${G.open.some(tdLate)?'bad-t':''}">${G.open.filter(tdLate).length} te laat</span> · ${G.open.filter(t=>t.end&&weekOf(t.end)===weekOf(todayStr())).length} met deadline deze week · ${G.done.length} klaar</p>
   ${G.groups.map(g=>blok(g.id,esc(g.titel),g.items,g.cls)).join('')||'<div class="empty-state">Geen open taken.</div>'}
-  ${toon&&G.done.length?blok('klaar','Klaar',G.done):''}`;
+  ${toon&&G.done.length?klaarBlok():''}`;
 }
 BIND['tile.todo']=()=>{const o=S.plan.filter(t=>!tdDone(t));return `${o.length} open · ${o.filter(tdLate).length} te laat`};
 /* herplanning bijhouden: als een deadline verschuift, blijft de oude datum zichtbaar */
