@@ -134,6 +134,18 @@ table.mt.crit tr.crit-tot td{border-top:2px solid var(--line)}
 .seg i.low b{background:var(--warn)}
 .hdg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 4px;font-size:14px}
 .hdg .seg{flex:1;min-width:180px}
+table.tbl.td td{vertical-align:middle}
+table.tbl.td td.cb{width:44px}
+table.tbl.td th:nth-child(2){width:44%}
+.td-info{font-size:12px;color:var(--muted);margin-left:16px}
+.td-herpl{color:var(--warn);font-weight:700}
+.td-wie{font-size:13px}
+.td-klaar .tlink{color:var(--muted);text-decoration:line-through}
+.td-move{white-space:nowrap;width:76px}
+.td-move .icon-btn.up svg{transform:rotate(180deg)}
+.td-sum{margin:0 0 4px}
+.sec-title.bad-t{color:var(--bad)}
+select.pill[data-v=hoog]{background-color:var(--bad-soft);color:var(--bad)}
 .sd-nul{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 0 12px;font-size:13.5px}
 .sd-nul label{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
 .sd-nul input{width:150px}
@@ -488,6 +500,10 @@ table.tbl tfoot td.stk{background:#f8faff}
 .pc td{padding:7px 6px;border-top:1px solid var(--line);vertical-align:middle}
 .pc td input{width:70px;text-align:right;padding:4px 6px}
 .pc td .bar{width:70px}
+.kleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 12px;font-size:13px;color:var(--muted)}
+.kleg b{color:var(--ink)}
+.kleg>span{display:inline-flex;align-items:center}
+.kleg input{width:200px;padding:3px 8px;font-size:13px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;flex:none}
 
 /* planning */
@@ -1744,6 +1760,7 @@ const TABS=[
   {id:'log',label:'Logboek',icon:'book-open',stat:'tile.log'},
   {id:'wait',label:'Waiting for',icon:'hourglass',stat:'tile.wait'},
   {id:'fin',label:'Financiën',icon:'euro',stat:'tile.fin'},
+  {id:'todo',label:'To-dolijst',icon:'list-checks',stat:'tile.todo'},
   {id:'taken',label:'Takenoverzicht',icon:'users',stat:'tile.taken'},
   {id:'plan',label:'Planning / fasering',icon:'calendar-range',stat:'tile.plan'}
 ];
@@ -2331,6 +2348,7 @@ function viewPakketten(){
   if(UI.open.bkEdit===undefined)UI.open.bkEdit=false;
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Geef iedereen per blok van twee weken een takenpakket. Zo zie je voor jezelf per persoon waar ze in die weken mee bezig zijn en wat af moet zijn.</p></div></div>
   <div class="toolbar">${tkChips('pakket')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="grow"></span><button class="btn sm" data-act="autoblok" title="Zet openstaande taken zonder pakket in het blok waarin hun deadline valt (afgeronde taken blijven buiten de pakketten)">Verdeel taken zonder pakket op deadline</button></div>
+  ${kleurLegenda()}
   ${blocks}
   <section class="sd${noneOpen?' open':''}" id="bkNone"><button class="sd-head" data-act="tog" data-id="bkNone" aria-expanded="${noneOpen}"><span class="chev">${icon('chevron-down',20)}</span><span class="sd-title"><b>Nog niet in een pakket</b> · ${un.length} ${un.length===1?'taak':'taken'}</span></button>
     <div class="sd-body">${table(un,'')}</div></section>
@@ -2354,6 +2372,11 @@ BIND['los.sum']=()=>{
   const per={};S.los.forEach(x=>{const n=(x.naam||'').trim()||'Zonder naam';per[n]=(per[n]||0)+losU(x)});
   return `Totaal ${nf(sum(S.los.map(losU)),1)} uur · ${Object.entries(per).map(([n,u])=>`${esc(n)} ${nf(u,1)}`).join(' · ')}`;
 };
+/* Legenda bij de gekleurde blokjes: standaard de kleur van de fase; eigen kleuren kun je zelf benoemen */
+function kleurLegenda(){
+  const fase=FASES.map(f=>f.c.toLowerCase()),eigen=[...new Set(S.plan.map(t=>(t.kleur||'').toLowerCase()).filter(c=>c&&!fase.includes(c)))];
+  return `<div class="kleg"><b>Kleurcodes (fase):</b>${FASES.map(f=>`<span title="${esc(f.txt)}"><i class="dot" style="background:${f.c}"></i>${f.id}</span>`).join('')}${eigen.map(c=>`<span><i class="dot" style="background:${esc(c)}"></i><input type="text" data-kleur="${esc(c)}" value="${esc((S.kleurNaam||{})[c]||'')}" placeholder="Eigen kleur: wat is dit?" aria-label="Betekenis van deze eigen kleur"></span>`).join('')}</div>`;
+}
 function viewTaken(){
   if((UI.f.tkview||'persoon')==='pakket')return viewPakketten();
   const people=teamList();
@@ -2372,9 +2395,65 @@ function viewTaken(){
   const allOpen=people.every(p=>UI.open['p'+p]!==false);
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Per teamlid de taken uit de planning, met voortgang en bestede uren. Klik op een taak of het potloodje om naam, fase, eigenaren, datums en kleur te bewerken. Start, deadline en voortgang kun je ook direct in de tabel aanpassen, net als in de planning. Het prullenbakje haalt de taak weg. De uren die je invult worden doorgerekend naar Financiën, in de maand van de deadline van de taak.</p></div><button class="btn" data-act="togpeople">${icon(allOpen?'chevrons-down-up':'chevrons-up-down')}${allOpen?'Alles inklappen':'Alles uitklappen'}</button></div>
   <div class="toolbar">${tkChips('persoon')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="muted">Vink een taak aan als iemand daar nu mee bezig is; de taak licht dan op.</span></div>
+  ${kleurLegenda()}
   <div class="pgrid">${cards}</div>
   ${losHtml()}`;
 }
+
+/* ---------- To-dolijst: dezelfde taken als in de planning en het Takenoverzicht ---------- */
+const PRIOS=['–','Hoog','Midden','Laag'];
+const prioRank=t=>({Hoog:0,Midden:1,Laag:2}[t.prio]??3);
+const tdDone=t=>tPct(t)>=100;
+const tdLate=t=>!tdDone(t)&&!!t.end&&t.end<todayStr();
+const tdSort=key=>(a,b)=>(a[key]??1e9)-(b[key]??1e9)||prioRank(a)-prioRank(b)||(a.end||'9999').localeCompare(b.end||'9999');
+function tdGroups(){
+  const who=UI.f.tdwho||'',per=UI.f.tdgroup==='fase'?'fase':'week',key=per==='fase'?'ordF':'ordW';
+  const all=S.plan.filter(t=>!who||t.owners.includes(who)),open=all.filter(t=>!tdDone(t)),groups=[];
+  if(per==='fase')FASES.map(f=>f.id).forEach(f=>{const l=open.filter(t=>t.fase===f).sort(tdSort(key));if(l.length)groups.push({id:f,titel:f,items:l})});
+  else{
+    const late=open.filter(tdLate).sort(tdSort(key));if(late.length)groups.push({id:'laat',titel:'Te laat',items:late,cls:'bad-t'});
+    const rest=open.filter(t=>!tdLate(t)),weeks=[...new Set(rest.map(t=>t.end?weekOf(t.end):999))].sort((a,b)=>a-b),nu=weekOf(todayStr());
+    weeks.forEach(w=>groups.push({id:'w'+w,titel:w===999?'Zonder deadline':`${w===nu?'Deze week · ':w===nu+1?'Volgende week · ':''}W${w} (${fmtD(weekStart(w))} – ${fmtD(fromDay(w*7-1))})`,items:rest.filter(t=>(t.end?weekOf(t.end):999)===w).sort(tdSort(key))}));
+  }
+  return {per,key,groups,all,open,done:all.filter(tdDone).sort((a,b)=>(b.klaarOp||b.end||'').localeCompare(a.klaarOp||a.end||''))};
+}
+function tdRow(t,g,per){
+  const done=tdDone(t),last=(t.herpl||[]).slice(-1)[0];
+  const info=[per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
+  return `<tr class="${done?'td-klaar':''}"><td class="cb"><input type="checkbox" class="chkb" data-todo="${t.id}" ${done?'checked':''} aria-label="Klaar: ${esc(t.naam)}" title="Vink af als de taak klaar is"></td>
+    <td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="td-info">${info}</div></td>
+    <td class="td-wie">${esc(t.owners.map(o=>o==='Team'?'Hele team':o).join(', ')||'–')}</td>
+    <td style="width:150px">${inpD('plan',t.id,'end',t.end)}</td>
+    <td style="width:90px"><div class="vgin"><input type="number" min="0" max="100" ${da('plan',t.id,'vg')} value="${tPct(t)}" aria-label="Voortgang in procenten"><span>%</span></div></td>
+    <td style="width:110px">${selP('plan',t.id,'prio',PRIOS,t.prio||'–').replace('data-c','data-re="1" data-c')}</td>
+    <td class="td-move">${done?'':`<button class="icon-btn up" data-act="tdmove" data-id="${t.id}" data-g="${g}" data-dir="-1" title="Omhoog" aria-label="Omhoog">${icon('chevron-down',16)}</button><button class="icon-btn" data-act="tdmove" data-id="${t.id}" data-g="${g}" data-dir="1" title="Omlaag" aria-label="Omlaag">${icon('chevron-down',16)}</button>`}</td></tr>`;
+}
+function viewTodo(){
+  const G=tdGroups(),who=UI.f.tdwho||'',toon=UI.f.tddone==='1';
+  const head='<thead><tr><th></th><th>Taak</th><th>Wie</th><th>Deadline</th><th>Voortgang</th><th>Prioriteit</th><th>Volgorde</th></tr></thead>';
+  const blok=(g,titel,items,cls)=>`<h3 class="sec-title${cls?' '+cls:''}">${titel} <span class="muted">· ${items.length}</span></h3><div class="tw"><table class="tbl td">${head}<tbody>${items.map(t=>tdRow(t,g,G.per)).join('')}</tbody></table></div>`;
+  const chip=(act,val,on,txt)=>`<button class="chip${on?' on':''}" data-act="${act}" data-id="${val}">${txt}</button>`;
+  return `<div class="panel-head"><div><h2>To-dolijst</h2><p>Dezelfde taken als in de planning en het Takenoverzicht. Vink af, zet de prioriteit en bepaal de volgorde.</p></div></div>
+  <div class="toolbar"><div class="chips" role="group" aria-label="Indeling">${chip('tdgroup','week',G.per==='week','Per week')}${chip('tdgroup','fase',G.per==='fase','Per fase')}</div>
+    <label>Van <select data-ui="f.tdwho"><option value="">Iedereen</option>${opt(PEOPLE,who)}</select></label>
+    <div class="chips">${chip('tddone',toon?'0':'1',toon,`Toon klaar (${G.done.length})`)}</div><span class="grow"></span>
+    <button class="btn cta sm" data-act="addtask" data-id="${esc(who)}">${icon('plus',16)}Taak toevoegen</button></div>
+  <p class="muted td-sum">${G.open.length} open · <span class="${G.open.some(tdLate)?'bad-t':''}">${G.open.filter(tdLate).length} te laat</span> · ${G.open.filter(t=>t.end&&weekOf(t.end)===weekOf(todayStr())).length} met deadline deze week · ${G.done.length} klaar</p>
+  ${G.groups.map(g=>blok(g.id,esc(g.titel),g.items,g.cls)).join('')||'<div class="empty-state">Geen open taken.</div>'}
+  ${toon&&G.done.length?blok('klaar','Klaar',G.done):''}`;
+}
+BIND['tile.todo']=()=>{const o=S.plan.filter(t=>!tdDone(t));return `${o.length} open · ${o.filter(tdLate).length} te laat`};
+/* herplanning bijhouden: als een deadline verschuift, blijft de oude datum zichtbaar */
+function logHerpl(t,van){
+  if(!t||!van||!t.end||van===t.end)return false;
+  const h=t.herpl=t.herpl||[],e=h.find(x=>x.d===todayStr());
+  if(e){e.naar=t.end;if(e.van===e.naar)h.splice(h.indexOf(e),1)}else h.push({d:todayStr(),van,naar:t.end});
+  save();return true;
+}
+document.addEventListener('focusin',e=>{const el=e.target;if(el.dataset&&el.dataset.c==='plan'&&el.dataset.f==='end')el.dataset.prev=el.value});
+document.addEventListener('focusout',e=>{const el=e.target;if(!el.dataset||el.dataset.c!=='plan'||el.dataset.f!=='end'||!el.dataset.prev)return;
+  const van=el.dataset.prev;delete el.dataset.prev;
+  if(logHerpl(S.plan.find(x=>x.id===el.dataset.id),van)&&UI.tab==='todo')setTimeout(()=>{const a=document.activeElement;if(!a||!/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))render()},150)});
 
 /* ---------- Planning ---------- */
 function weekLabel(i){return 'W'+(i+1)}
@@ -2425,7 +2504,7 @@ function viewPlan(){
   <section class="sd" style="margin-top:14px" id="mslistbox"><button class="sd-head" data-act="tog" data-id="mslistbox"><span class="chev">${icon('chevron-down',20)}</span><span class="sd-title"><b>Meetmomenten en mijlpalen</b> · ${ms.length} met een datum · meetmomenten beheer je in de tab Meetmomenten, mijlpalen in de tab Logboek</span></button><div class="sd-body" style="padding:0"><div class="mslist">${ms.map(m=>`<button class="msi" data-act="gomeet" data-id="${m.id}"><i class="${m.status==='Uitgevoerd'?'done':''}"></i><b>${fmtD(m.datum)}</b><span>${esc(m.titel||'Zonder titel')}</span></button>`).join('')}</div></div></section>`;
 }
 
-const VIEWS={kpi:viewKpi,risks:viewRisks,notes:viewNotes,meetings:viewMeetings,meet:viewMeet,log:viewLog,wait:viewWait,fin:viewFin,taken:viewTaken,plan:viewPlan};
+const VIEWS={kpi:viewKpi,risks:viewRisks,notes:viewNotes,meetings:viewMeetings,meet:viewMeet,log:viewLog,wait:viewWait,todo:viewTodo,fin:viewFin,taken:viewTaken,plan:viewPlan};
 function autosize(el){el.style.height='auto';if(el.offsetParent!==null||el.scrollHeight)el.style.height=Math.max(36,el.scrollHeight+2)+'px'}
 /* Back-up herinnering: de gegevens staan alleen in deze browser */
 function bkDays(){const b=UI.backup;if(!b)return null;const p=b.split('-').map(Number),n=todayStr().split('-').map(Number);return Math.round((new Date(n[0],n[1]-1,n[2])-new Date(p[0],p[1]-1,p[2]))/864e5)}
@@ -2457,6 +2536,8 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.ui){const p=el.dataset.ui.split('.');let o=UI;while(p.length>1){o=o[p[0]]=o[p[0]]||{};p.shift()}o[p[0]]=el.value;saveUI();render();return}
   if(el.dataset.lost!==undefined){const v=el.value===''?null:el.valueAsNumber;S.los.filter(x=>losNaam(x)===el.dataset.lost).forEach(x=>x.tarief=Number.isNaN(v)?null:v);save();applyBindings();return}
+  if(el.dataset.kleur!==undefined){(S.kleurNaam=S.kleurNaam||{})[el.dataset.kleur]=el.value;save();return}
+  if(el.dataset.todo){const t=S.plan.find(x=>x.id===el.dataset.todo);if(t){if(el.checked){t.vgOud=tPct(t)<100?tPct(t):0;t.vg=100;t.klaarOp=todayStr();t.bezig={}}else{t.vg=t.vgOud||0;delete t.klaarOp}save();render()}return}
   if(el.dataset.sdnul){
     sdKpis(+el.dataset.sdnul).forEach(k=>{k.d[0]=el.value;$$(`[data-c="kpis"][data-f="d.0"]`).forEach(x=>{if(x.dataset.id===k.id)x.value=el.value})});
     save();applyBindings();return;
@@ -2568,6 +2649,13 @@ const ACT={
     if(!sum(lp.u)&&!(+lp.bu)&&lp.begr==null)S.fin.loon=S.fin.loon.filter(x=>x!==lp);
     S.team=S.team.filter(x=>x!==p);syncPeople();if(UI.f.plan===p)UI.f.plan='';
     save();saveUI();render();toast(p+' verwijderd uit het Takenoverzicht');
+  },
+  tdgroup(a){UI.f.tdgroup=a.dataset.id;saveUI();render()},
+  tddone(a){UI.f.tddone=a.dataset.id;saveUI();render()},
+  tdmove(a){
+    const G=tdGroups(),g=G.groups.find(x=>x.id===a.dataset.g);if(!g)return;
+    const l=g.items.slice(),i=l.findIndex(t=>t.id===a.dataset.id),j=i+(+a.dataset.dir);if(i<0||j<0||j>=l.length)return;
+    [l[i],l[j]]=[l[j],l[i]];l.forEach((t,n)=>t[G.key]=n);save();render();
   },
   addmember(){
     const dlg=$('#dlg');
@@ -2742,10 +2830,10 @@ function openTask(id,preset){
     e.preventDefault();
     const s=$('#ts',dlg).value,en=$('#te',dlg).value;
     if(en<s){alert('De deadline kan niet vóór de startdatum liggen.');return}
-    const nt=id?t:{id:uid(),uren:{},bezig:{}};
+    const nt=id?t:{id:uid(),uren:{},bezig:{}},oudEind=id?t.end:'';
     Object.assign(nt,{naam:$('#tn',dlg).value.trim(),fase:$('#tfase',dlg).value,blok:$('#tblok',dlg).value,owners:$$('.owners input:checked',dlg).map(x=>x.value),start:s,end:en,vg:clamp(+$('#tv',dlg).value||0,0,100),kleur:(f.elements.kl.value||null)});
     if(nt.vg>=100)nt.bezig={};
-    if(!id)S.plan.push(nt);
+    if(!id)S.plan.push(nt);else logHerpl(nt,oudEind);
     save();dlg.close();render();
     if(UI.tab==='plan'){const b=$(`.tbar[data-id="${nt.id}"]`);b&&b.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})}
   };
