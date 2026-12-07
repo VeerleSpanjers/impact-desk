@@ -1647,9 +1647,18 @@ BIND['fin.unm']=()=>{const u=fc().unmapped;return u?`${nf(u,1)} uur uit het Take
 BIND['pt.mon']=id=>{const t=S.plan.find(x=>x.id===id);if(!t||!t.end)return '';const m=+t.end.slice(5,7)-1,y=+t.end.slice(0,4),idx=MIDX(t.end);const real=MONL[m]+(y!==2026?' '+y:'');const fm=['september','oktober','november','december','januari'][idx];return real===fm||real.startsWith(fm)?`telt mee in ${fm}`:`${real}: telt mee in ${fm}`};
 BIND['fin.mU']=i=>nf(fc().mU[+i],1);
 BIND['fin.mK']=i=>eur(fc().mK[+i],2);
-BIND['fin.losU']=i=>nf(fc().lU[+i],1);
-BIND['fin.losUt']=()=>nf(sum(fc().lU),1);
-BIND['fin.losKt']=()=>eur(sum(fc().lK),2);
+const losNaam=x=>(x.naam||'').trim()||'Zonder naam';
+const losNamen=()=>[...new Set((S.los||[]).map(losNaam))];
+const losVan=i=>S.los.filter(x=>losNaam(x)===losNamen()[+i]);
+BIND['fin.losU']=a=>{const [n,m]=a.split('|');return nf(sum(losVan(n).filter(x=>MIDX(x.datum||todayStr())===+m).map(x=>x.uren)),1)};
+BIND['fin.losUt']=n=>nf(sum(losVan(n).map(x=>x.uren)),1);
+BIND['fin.losKt']=n=>eur(sum(losVan(n).map(x=>(+x.uren||0)*(+x.tarief||0))),2);
+function losFinRows(){
+  return losNamen().map((naam,n)=>{
+    const t=[...new Set(losVan(n).map(x=>x.tarief==null?'':x.tarief))];
+    return `<tr><td class="stk"><b>${esc(naam)}</b><div class="muted" style="font-size:12px">losse uren</div></td><td style="width:90px"><input class="num" type="number" step="any" inputmode="decimal" data-lost="${esc(naam)}" value="${t.length===1?t[0]:''}" placeholder="${t.length>1?'verschilt':'–'}" aria-label="Uurtarief ${esc(naam)}"></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.losU',n+'|'+i)}></td>`).join('')}<td class="r" ${B('fin.losUt',n)}></td><td class="r" style="font-weight:700" ${B('fin.losKt',n)}></td><td colspan="5"></td></tr>`;
+  }).join('');
+}
 BIND['fin.lUt']=()=>nf(fc().uren,1);
 BIND['fin.lKt']=()=>eur(fc().loonW,2);
 BIND['fin.lBt']=()=>eur(fc().loonSum,2);
@@ -2272,7 +2281,7 @@ function viewFin(){
 
   <h3 class="sec-title">Loonkosten per persoon per maand</h3>
   <div class="toolbar" style="margin-top:0"><span class="muted" style="max-width:80ch">Het uurtarief vul je hier in. De uren komen automatisch uit het Takenoverzicht, in de maand van de deadline van de taak. Heb je extra uren die daar niet in staan, typ ze dan onder het getal.</span><span class="grow"></span><button class="btn cta sm" data-act="addloon">${icon('plus',16)}Persoon toevoegen</button></div>
-  <div class="tw"><table class="tbl"><thead><tr><th class="stk">Persoon</th><th>Tarief €/u</th>${MONTHS.map(m=>`<th class="r">${m}<br><span style="font-weight:500;text-transform:none;letter-spacing:0">uren</span></th>`).join('')}<th class="r">Totaal uren</th><th class="r">Loonkosten</th><th>Begrote uren</th><th class="r">Begroot (€)</th><th class="r">Afwijking</th><th>Toelichting</th><th></th></tr></thead><tbody>${loon}${(S.los||[]).length?`<tr><td class="stk"><b>Losse uren</b><div class="muted" style="font-size:12px">uit het Takenoverzicht</div></td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.losU',i)}></td>`).join('')}<td class="r" ${B('fin.losUt')}></td><td class="r" style="font-weight:700" ${B('fin.losKt')}></td><td colspan="5"></td></tr>`:''}</tbody>
+  <div class="tw"><table class="tbl"><thead><tr><th class="stk">Persoon</th><th>Tarief €/u</th>${MONTHS.map(m=>`<th class="r">${m}<br><span style="font-weight:500;text-transform:none;letter-spacing:0">uren</span></th>`).join('')}<th class="r">Totaal uren</th><th class="r">Loonkosten</th><th>Begrote uren</th><th class="r">Begroot (€)</th><th class="r">Afwijking</th><th>Toelichting</th><th></th></tr></thead><tbody>${loon}${losFinRows()}</tbody>
   <tfoot><tr><td class="stk">Totaal uren per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mU',i)}></td>`).join('')}<td class="r" ${B('fin.lUt')}></td><td class="r" ${B('fin.lKt')}></td><td></td><td class="r" ${B('fin.lBt')}></td><td class="r" ${B('fin.lAt')}></td><td colspan="2"></td></tr>
   <tr><td class="stk">Loonkosten per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mK',i)}></td>`).join('')}<td colspan="7"></td></tr></tfoot></table></div>
   <p class="hint bad-t" ${B('fin.unm')}></p>
@@ -2337,7 +2346,7 @@ function losHtml(){
   return `<div id="losbox"><h3 class="sec-title">Losse uren (niet in het projectteam)</h3>
   <div class="toolbar" style="margin-top:0"><span class="muted" ${B('los.sum')}></span><span class="grow"></span><button class="btn cta sm" data-act="addlos">${icon('plus',16)}Losse uren toevoegen</button></div>
   <datalist id="losnamen">${namen.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-  ${S.los.length?`<div class="tw"><table class="tbl"><thead><tr><th>Datum</th><th>Naam</th><th>Rol</th><th>Werkzaamheden</th><th>Uren</th><th>Tarief €/u</th><th class="r">Kosten</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">Deze uren tellen mee bij Financiën, in de maand van de datum. Het uurtarief is niet verplicht; zonder tarief tellen alleen de uren.</p>`:'<div class="empty-state">Nog geen losse uren. Voeg bijvoorbeeld de uren van een stagiair toe.</div>'}</div>`;
+  ${S.los.length?`<div class="tw"><table class="tbl"><thead><tr><th>Datum</th><th>Naam</th><th>Rol</th><th>Werkzaamheden</th><th>Uren</th><th>Tarief €/u</th><th class="r">Kosten</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">Deze uren tellen mee bij Financiën, in de maand van de datum. Vul hier of bij de loonkosten in Financiën een uurtarief in; zonder tarief tellen alleen de uren en geen kosten.</p>`:'<div class="empty-state">Nog geen losse uren. Voeg bijvoorbeeld de uren van een stagiair toe.</div>'}</div>`;
 }
 BIND['los.k']=id=>{const x=S.los.find(y=>y.id===id);return x&&losK(x)?eur(losK(x),2):'<span class="muted">–</span>'};
 BIND['los.sum']=()=>{
@@ -2358,7 +2367,7 @@ function viewTaken(){
       <div class="pc-body">${p==='Team'?'<p class="hint">Uren die je hier bij “Hele team” invult worden niet doorgerekend naar Financiën. Registreer ze per persoon.</p>':''}${lp?`<div class="bu"><label>Begrote uren <input class="num" type="number" step="any" inputmode="decimal" ${da('fin.loon',lp.id,'bu')} value="${lp.bu==null?'':lp.bu}"></label><span class="muted" ${B('pt.res',p)}></span></div>`:''}${ts.length?`<table><thead><tr><th>Bezig</th><th>Taak</th><th>Pakket</th><th>Start</th><th>Deadline</th><th>Voortgang</th><th>Bestede uren</th><th></th></tr></thead><tbody>
       ${ts.map(t=>`<tr ${B('tk.row',t.id+'|'+p,'data-t="cls"')}><td class="cb"><input type="checkbox" class="chkb" ${da('plan',t.id,'bezig.'+p)} ${isBezig(t,p)?'checked':''} aria-label="Hier ben ik nu mee bezig" title="Vinkje: hier is ${esc(p)} nu mee bezig"></td><td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="muted" style="font-size:12px;margin-left:16px">${t.fase}${t.owners.length>1?' · met '+t.owners.filter(o=>o!==p).join(', '):''}</div></td><td>${selN('plan',t.id,'blok',blokOpts,t.blok||'')}</td><td>${inpD('plan',t.id,'start',t.start)}</td><td>${inpD('plan',t.id,'end',t.end)}</td><td><div class="vgin"><input type="number" min="0" max="100" ${da('plan',t.id,'vg')} value="${tPct(t)}" aria-label="Voortgang in procenten"><span>%</span></div><div class="bar" style="margin-top:5px"><i ${B('t.w',t.id,'data-t="w"')} style="width:${tPct(t)}%"></i></div></td><td>${inpN('plan',t.id,'uren.'+p,(t.uren||{})[p],'placeholder="0"')}${p==='Team'?'':`<small class="muted mon" ${B('pt.mon',t.id)}></small>`}</td><td class="nowrap"><button class="icon-btn edit" data-act="edittask" data-id="${t.id}" title="Taak bewerken (naam, fase, eigenaren, datums, kleur)" aria-label="Taak bewerken">${icon('pencil')}</button><button class="icon-btn" data-act="deltask" data-id="${t.id}" data-p="${esc(p)}" title="Taak weghalen" aria-label="Taak weghalen">${icon('trash-2')}</button></td></tr>`).join('')}
       </tbody></table>`:'<p class="muted" style="padding:12px 0">Nog geen taken. Voeg een taak toe in de planning.</p>'}
-      <div class="dfoot"><button class="btn sm" data-act="addtask" data-id="${esc(p)}">${icon('plus',16)}Taak voor ${p==='Team'?'het team':esc(p)}</button></div></div></section>`;
+      <div class="dfoot"><button class="btn sm" data-act="addtask" data-id="${esc(p)}">${icon('plus',16)}Taak voor ${p==='Team'?'het team':esc(p)}</button>${p==='Team'?'':`<span class="sp"></span><button class="btn sm ghost" data-act="delmember" data-id="${esc(p)}">${icon('trash-2',16)}${esc(p)} verwijderen</button>`}</div></div></section>`;
   }).join('');
   const allOpen=people.every(p=>UI.open['p'+p]!==false);
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Per teamlid de taken uit de planning, met voortgang en bestede uren. Klik op een taak of het potloodje om naam, fase, eigenaren, datums en kleur te bewerken. Start, deadline en voortgang kun je ook direct in de tabel aanpassen, net als in de planning. Het prullenbakje haalt de taak weg. De uren die je invult worden doorgerekend naar Financiën, in de maand van de deadline van de taak.</p></div><button class="btn" data-act="togpeople">${icon(allOpen?'chevrons-down-up':'chevrons-up-down')}${allOpen?'Alles inklappen':'Alles uitklappen'}</button></div>
@@ -2447,6 +2456,7 @@ function setPath(o,f,v){const p=f.split('.');while(p.length>1)o=o[p.shift()];o[p
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.ui){const p=el.dataset.ui.split('.');let o=UI;while(p.length>1){o=o[p[0]]=o[p[0]]||{};p.shift()}o[p[0]]=el.value;saveUI();render();return}
+  if(el.dataset.lost!==undefined){const v=el.value===''?null:el.valueAsNumber;S.los.filter(x=>losNaam(x)===el.dataset.lost).forEach(x=>x.tarief=Number.isNaN(v)?null:v);save();applyBindings();return}
   if(el.dataset.sdnul){
     sdKpis(+el.dataset.sdnul).forEach(k=>{k.d[0]=el.value;$$(`[data-c="kpis"][data-f="d.0"]`).forEach(x=>{if(x.dataset.id===k.id)x.value=el.value})});
     save();applyBindings();return;
@@ -2493,6 +2503,7 @@ document.addEventListener('change',e=>{
   const p=S.fin.pot.find(x=>x.id===el.dataset.id);if(!p)return;
   $$(`#pot${p.id} select[data-f$=".bi"]`).forEach(sel=>{const m=/^items\.(\d+)\.bi$/.exec(sel.dataset.f),v=sel.value;sel.innerHTML=opt(potBiOptsI(p,m?p.items[+m[1]]:null),v)});
 });
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||el.dataset.c!=='los'||el.dataset.f!=='naam')return;const x=S.los.find(y=>y.id===el.dataset.id);if(!x||x.tarief!=null||!(x.naam||'').trim())return;const o=S.los.find(y=>y!==x&&losNaam(y)===losNaam(x)&&y.tarief!=null);if(o){x.tarief=o.tarief;const t=document.querySelector(`[data-c="los"][data-id="${x.id}"][data-f="tarief"]`);if(t)t.value=o.tarief;save();applyBindings()}});
 document.addEventListener('focusout',e=>{if(e.target.dataset&&e.target.dataset.c)setTimeout(()=>{applyBindings();renderTiles2()},0)});
 function renderTiles2(){$$('#tiles [data-b]').forEach(el=>{const v=BIND[el.dataset.b]();if(el._v!==v){el._v=v;el.innerHTML=v}})}
 
@@ -2546,6 +2557,18 @@ const ACT={
   delwait(a){if(confirm('Deze waiting for verwijderen?')){S.wait=S.wait.filter(x=>x.id!==a.dataset.id);save();render()}},
   addlos(){S.los.push({id:uid(),datum:todayStr(),naam:'',rol:'Stagiair',wat:'',uren:null,tarief:null});save();render();const el=$$('input[data-c="los"][data-f="naam"]').pop();if(el){el.scrollIntoView({block:'center'});el.focus()}},
   dellos(a){if(confirm('Deze regel met losse uren verwijderen?')){S.los=S.los.filter(x=>x.id!==a.dataset.id);save();render()}},
+  delmember(a){
+    const p=a.dataset.id;if(!S.team.includes(p))return;
+    const uren=personHours(p),n=personTasks(p).length;
+    if(!confirm(`${p} uit het Takenoverzicht verwijderen?\n\n${n?`De ${n===1?'taak':n+' taken'} van ${p} blijven in de planning. Taken zonder andere eigenaar komen bij “Hele team”.\n`:''}${uren?`De ${nf(uren,1)} geregistreerde uren blijven meetellen in Financiën.\n`:''}${p} verdwijnt ook uit het aanwezigheidsoverzicht.`))return;
+    ensureLoon(p);
+    const lp=S.fin.loon.find(x=>x.naam===p),au=autoHours()[p];
+    if(au)lp.u=MONTHS.map((_,i)=>((+lp.u[i]||0)+au[i])||null);
+    S.plan.forEach(t=>{if(!t.owners.includes(p))return;t.owners=t.owners.filter(o=>o!==p);if(!t.owners.length)t.owners=['Team'];if(t.uren)delete t.uren[p];if(t.bezig)delete t.bezig[p]});
+    if(!sum(lp.u)&&!(+lp.bu)&&lp.begr==null)S.fin.loon=S.fin.loon.filter(x=>x!==lp);
+    S.team=S.team.filter(x=>x!==p);syncPeople();if(UI.f.plan===p)UI.f.plan='';
+    save();saveUI();render();toast(p+' verwijderd uit het Takenoverzicht');
+  },
   addmember(){
     const dlg=$('#dlg');
     dlg.innerHTML=`<form id="mf" autocomplete="off"><h3>Teamlid toevoegen</h3><p class="hint" style="margin:-6px 0 12px">Het teamlid krijgt een eigen blok in het Takenoverzicht, komt in de keuzelijsten voor taken en in het aanwezigheidsoverzicht, en krijgt een regel bij de loonkosten.</p><label class="fl" for="mn">Naam</label><input id="mn" required placeholder="Bijvoorbeeld Xavier"><div class="dfoot"><span class="sp"></span><button type="button" class="btn" id="mcancel">Annuleren</button><button class="btn pri" type="submit">Toevoegen</button></div></form>`;
