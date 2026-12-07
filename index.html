@@ -138,6 +138,7 @@ table.tbl.td td{vertical-align:middle}
 table.tbl.td td.cb{width:44px}
 table.tbl.td th:nth-child(2){width:44%}
 .tbl.td tr.td-week td{background:#f5f7fb;font-weight:800;font-size:12.5px;color:var(--muted);padding-top:6px;padding-bottom:6px}
+.los-bij{font-size:11.5px;color:var(--blue);font-weight:700;margin-top:3px}
 .td-info{font-size:12px;color:var(--muted);margin-left:16px}
 .td-herpl{color:var(--warn);font-weight:700}
 .td-wie{font-size:13px}
@@ -736,6 +737,7 @@ const icon=(n,s)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${s?` st
 const PEOPLE=[];      // wordt gevuld vanuit S.team (teamleden) + Fabian + Team
 const TEAM0=['Veerle','Sara','Sam J','Sam V','Senna','Anouk','Daan','Xavier'];
 const teamList=()=>[...S.team,'Team'];
+const takenList=()=>S.geenTeam?[...S.team]:teamList();   // blok "Hele team" in het Takenoverzicht is te verwijderen
 function syncPeople(){
   PEOPLE.length=0;PEOPLE.push(...S.team,'Fabian','Team');
   AANW_PEOPLE.length=0;AANW_PEOPLE.push(...S.team);
@@ -1434,15 +1436,18 @@ function autoHours(){
   S.plan.forEach(t=>{if(!t.end)return;const i=MIDX(t.end);Object.entries(t.uren||{}).forEach(([p,h])=>{h=+h||0;if(h&&t.owners.includes(p))(a[p]=a[p]||MONTHS.map(()=>0))[i]+=h})});
   return a;
 }
+/* losse uren op de naam van iemand uit het loonoverzicht horen bij die persoon, met diens uurtarief */
+const losPersoon=x=>{const n=(x.naam||'').trim().toLowerCase();return n?S.fin.loon.find(p=>(p.naam||'').trim().toLowerCase()===n):null};
 function finCalc(){
   const AH=autoHours();
   const loon=S.fin.loon.map(p=>{
-    const au=AH[p.naam]||MONTHS.map(()=>0),u=MONTHS.map((_,i)=>au[i]+(+p.u[i]||0));
+    const au=(AH[p.naam]||MONTHS.map(()=>0)).slice();(S.los||[]).forEach(x=>{if(losPersoon(x)===p)au[MIDX(x.datum||todayStr())]+=+x.uren||0});
+    const u=MONTHS.map((_,i)=>au[i]+(+p.u[i]||0));
     const uren=sum(u),kosten=uren*(p.tarief||0),begr=p.begr!=null?p.begr:(p.bu||0)*(p.tarief||0);
     return {id:p.id,uren,kosten,begr,afw:kosten-begr,au,u,tarief:p.tarief||0};
   });
   const unmapped=sum(Object.entries(AH).filter(([n])=>!S.fin.loon.some(x=>x.naam===n)).map(([,v])=>sum(v)));
-  const lU=MONTHS.map(()=>0),lK=MONTHS.map(()=>0);(S.los||[]).forEach(x=>{const i=MIDX(x.datum||todayStr());lU[i]+=+x.uren||0;lK[i]+=(+x.uren||0)*(+x.tarief||0)});
+  const lU=MONTHS.map(()=>0),lK=MONTHS.map(()=>0);(S.los||[]).filter(x=>!losPersoon(x)).forEach(x=>{const i=MIDX(x.datum||todayStr());lU[i]+=+x.uren||0;lK[i]+=(+x.uren||0)*(+x.tarief||0)});
   const lrow=S.fin.kosten.find(r=>r.auto==='loon');
   const loonSum=sum(loon.map(x=>x.begr)),loonB=lrow&&lrow.begroot!=null?lrow.begroot:loonSum,loonW=sum(loon.map(x=>x.kosten))+sum(lK);
   const rows=S.fin.kosten.map(r=>{
@@ -1665,7 +1670,7 @@ BIND['pt.mon']=id=>{const t=S.plan.find(x=>x.id===id);if(!t||!t.end)return '';co
 BIND['fin.mU']=i=>nf(fc().mU[+i],1);
 BIND['fin.mK']=i=>eur(fc().mK[+i],2);
 const losNaam=x=>(x.naam||'').trim()||'Zonder naam';
-const losNamen=()=>[...new Set((S.los||[]).map(losNaam))];
+const losNamen=()=>[...new Set((S.los||[]).filter(x=>!losPersoon(x)).map(losNaam))];
 const losVan=i=>S.los.filter(x=>losNaam(x)===losNamen()[+i]);
 BIND['fin.losU']=a=>{const [n,m]=a.split('|');return nf(sum(losVan(n).filter(x=>MIDX(x.datum||todayStr())===+m).map(x=>x.uren)),1)};
 BIND['fin.losUt']=n=>nf(sum(losVan(n).map(x=>x.uren)),1);
@@ -2313,7 +2318,7 @@ function viewFin(){
 /* ---------- Takenoverzicht ---------- */
 const tkChips=vw=>`<div class="chips" role="group" aria-label="Weergave"><button class="chip${vw==='persoon'?' on':''}" data-act="tkview" data-id="persoon">Per persoon</button><button class="chip${vw==='pakket'?' on':''}" data-act="tkview" data-id="pakket">Takenpakketten per blok</button></div>`;
 function viewPakketten(){
-  const people=teamList();
+  const people=takenList();
   const blokken=[...S.blokken].sort((a,b)=>a.van-b.van);
   const blokOpts=[['','Geen pakket'],...blokken.map(b=>[b.id,blokLabel(b)])];
   const curW=Math.max(1,weekOf(todayStr()));
@@ -2348,7 +2353,7 @@ function viewPakketten(){
   const edit=blokken.map(b=>`<div class="bked"><span>Van week</span><input class="num" type="number" min="1" max="30" ${da('blokken',b.id,'van')} value="${b.van}" data-re="1"><span>t/m week</span><input class="num" type="number" min="1" max="30" ${da('blokken',b.id,'tot')} value="${b.tot}" data-re="1"><span class="muted">${blokRange(b)}</span>${del('delblok',b.id,'Blok verwijderen')}</div>`).join('');
   if(UI.open.bkEdit===undefined)UI.open.bkEdit=false;
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Geef iedereen per blok van twee weken een takenpakket. Zo zie je voor jezelf per persoon waar ze in die weken mee bezig zijn en wat af moet zijn.</p></div></div>
-  <div class="toolbar">${tkChips('pakket')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="grow"></span><button class="btn sm" data-act="autoblok" title="Zet openstaande taken zonder pakket in het blok waarin hun deadline valt (afgeronde taken blijven buiten de pakketten)">Verdeel taken zonder pakket op deadline</button></div>
+  <div class="toolbar">${tkChips('pakket')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button>${S.geenTeam?`<button class="btn sm ghost" data-act="backteam" title="${S.plan.filter(t=>t.owners.includes('Team')).length} taken staan op Hele team; ze blijven in de planning en de To-dolijst">Hele team terugzetten</button>`:''}<span class="grow"></span><button class="btn sm" data-act="autoblok" title="Zet openstaande taken zonder pakket in het blok waarin hun deadline valt (afgeronde taken blijven buiten de pakketten)">Verdeel taken zonder pakket op deadline</button></div>
   ${kleurLegenda()}
   ${blocks}
   <section class="sd${noneOpen?' open':''}" id="bkNone"><button class="sd-head" data-act="tog" data-id="bkNone" aria-expanded="${noneOpen}"><span class="chev">${icon('chevron-down',20)}</span><span class="sd-title"><b>Nog niet in een pakket</b> · ${un.length} ${un.length===1?'taak':'taken'}</span></button>
@@ -2358,14 +2363,15 @@ function viewPakketten(){
   ${losHtml()}`;
 }
 /* Losse uren: mensen die niet in het projectteam zitten, bijvoorbeeld stagiairs */
-const losU=x=>+x.uren||0, losK=x=>losU(x)*(+x.tarief||0);
+const losU=x=>+x.uren||0, losK=x=>{const p=losPersoon(x);return losU(x)*(+(p?p.tarief:x.tarief)||0)};
+BIND['los.t']=id=>{const x=S.los.find(y=>y.id===id),p=x&&losPersoon(x);return p?`Telt bij ${esc(p.naam)}${p.tarief?` met ${eur(p.tarief,2)}`:''}`:''};
 function losHtml(){
-  const namen=[...new Set(S.los.map(x=>(x.naam||'').trim()).filter(Boolean))];
-  const rows=S.los.map(x=>`<tr><td style="width:160px">${inpD('los',x.id,'datum',x.datum)}</td><td style="min-width:160px"><input type="text" list="losnamen" ${da('los',x.id,'naam')} value="${esc(x.naam)}" placeholder="Naam"></td><td style="min-width:120px">${inpT('los',x.id,'rol',x.rol,'Bijv. stagiair')}</td><td style="min-width:240px">${txa('los',x.id,'wat',x.wat,'Waar zijn de uren aan besteed?')}</td><td style="width:90px">${inpN('los',x.id,'uren',x.uren,'placeholder="0"')}</td><td style="width:100px">${inpN('los',x.id,'tarief',x.tarief,'placeholder="–"')}</td><td class="r nowrap" ${B('los.k',x.id)}></td><td>${del('dellos',x.id,'Regel verwijderen')}</td></tr>`).join('');
+  const namen=[...new Set([...S.los.map(x=>(x.naam||'').trim()),...S.fin.loon.map(p=>p.naam)].filter(Boolean))];
+  const rows=S.los.map(x=>`<tr><td style="width:160px">${inpD('los',x.id,'datum',x.datum)}</td><td style="min-width:160px"><input type="text" list="losnamen" ${da('los',x.id,'naam')} value="${esc(x.naam)}" placeholder="Naam"></td><td style="min-width:120px">${inpT('los',x.id,'rol',x.rol,'Bijv. stagiair')}</td><td style="min-width:240px">${txa('los',x.id,'wat',x.wat,'Waar zijn de uren aan besteed?')}</td><td style="width:90px">${inpN('los',x.id,'uren',x.uren,'placeholder="0"')}</td><td style="width:100px">${inpN('los',x.id,'tarief',x.tarief,'placeholder="–"')}<div class="los-bij" ${B('los.t',x.id)}></div></td><td class="r nowrap" ${B('los.k',x.id)}></td><td>${del('dellos',x.id,'Regel verwijderen')}</td></tr>`).join('');
   return `<div id="losbox"><h3 class="sec-title">Losse uren (niet in het projectteam)</h3>
   <div class="toolbar" style="margin-top:0"><span class="muted" ${B('los.sum')}></span><span class="grow"></span><button class="btn cta sm" data-act="addlos">${icon('plus',16)}Losse uren toevoegen</button></div>
   <datalist id="losnamen">${namen.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-  ${S.los.length?`<div class="tw"><table class="tbl"><thead><tr><th>Datum</th><th>Naam</th><th>Rol</th><th>Werkzaamheden</th><th>Uren</th><th>Tarief €/u</th><th class="r">Kosten</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">Deze uren tellen mee bij Financiën, in de maand van de datum. Vul hier of bij de loonkosten in Financiën een uurtarief in; zonder tarief tellen alleen de uren en geen kosten.</p>`:'<div class="empty-state">Nog geen losse uren. Voeg bijvoorbeeld de uren van een stagiair toe.</div>'}</div>`;
+  ${S.los.length?`<div class="tw"><table class="tbl"><thead><tr><th>Datum</th><th>Naam</th><th>Rol</th><th>Werkzaamheden</th><th>Uren</th><th>Tarief €/u</th><th class="r">Kosten</th><th></th></tr></thead><tbody>${rows}</tbody></table></div><p class="hint">Deze uren tellen mee bij Financiën, in de maand van de datum. Vul hier of bij de loonkosten in Financiën een uurtarief in; zonder tarief tellen alleen de uren en geen kosten. Staat de naam al bij de loonkosten (bijvoorbeeld Fabian), dan tellen de uren bij die persoon, met het uurtarief van daar.</p>`:'<div class="empty-state">Nog geen losse uren. Voeg bijvoorbeeld de uren van een stagiair toe.</div>'}</div>`;
 }
 BIND['los.k']=id=>{const x=S.los.find(y=>y.id===id);return x&&losK(x)?eur(losK(x),2):'<span class="muted">–</span>'};
 BIND['los.sum']=()=>{
@@ -2380,7 +2386,7 @@ function kleurLegenda(){
 }
 function viewTaken(){
   if((UI.f.tkview||'persoon')==='pakket')return viewPakketten();
-  const people=teamList();
+  const people=takenList();
   const blokOpts=[['','Geen pakket'],...[...S.blokken].sort((a,b)=>a.van-b.van).map(b=>[b.id,blokLabel(b)])];
   const cards=people.map(p=>{
     const ts=personTasks(p).sort((a,b)=>a.start.localeCompare(b.start));
@@ -2391,11 +2397,11 @@ function viewTaken(){
       <div class="pc-body">${p==='Team'?'<p class="hint">Uren die je hier bij “Hele team” invult worden niet doorgerekend naar Financiën. Registreer ze per persoon.</p>':''}${lp?`<div class="bu"><label>Begrote uren <input class="num" type="number" step="any" inputmode="decimal" ${da('fin.loon',lp.id,'bu')} value="${lp.bu==null?'':lp.bu}"></label><span class="muted" ${B('pt.res',p)}></span></div>`:''}${ts.length?`<table><thead><tr><th>Bezig</th><th>Taak</th><th>Pakket</th><th>Start</th><th>Deadline</th><th>Voortgang</th><th>Bestede uren</th><th></th></tr></thead><tbody>
       ${ts.map(t=>`<tr ${B('tk.row',t.id+'|'+p,'data-t="cls"')}><td class="cb"><input type="checkbox" class="chkb" ${da('plan',t.id,'bezig.'+p)} ${isBezig(t,p)?'checked':''} aria-label="Hier ben ik nu mee bezig" title="Vinkje: hier is ${esc(p)} nu mee bezig"></td><td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="muted" style="font-size:12px;margin-left:16px">${t.fase}${t.owners.length>1?' · met '+t.owners.filter(o=>o!==p).join(', '):''}</div></td><td>${selN('plan',t.id,'blok',blokOpts,t.blok||'')}</td><td>${inpD('plan',t.id,'start',t.start)}</td><td>${inpD('plan',t.id,'end',t.end)}</td><td><div class="vgin"><input type="number" min="0" max="100" ${da('plan',t.id,'vg')} value="${tPct(t)}" aria-label="Voortgang in procenten"><span>%</span></div><div class="bar" style="margin-top:5px"><i ${B('t.w',t.id,'data-t="w"')} style="width:${tPct(t)}%"></i></div></td><td>${inpN('plan',t.id,'uren.'+p,(t.uren||{})[p],'placeholder="0"')}${p==='Team'?'':`<small class="muted mon" ${B('pt.mon',t.id)}></small>`}</td><td class="nowrap"><button class="icon-btn edit" data-act="edittask" data-id="${t.id}" title="Taak bewerken (naam, fase, eigenaren, datums, kleur)" aria-label="Taak bewerken">${icon('pencil')}</button><button class="icon-btn" data-act="deltask" data-id="${t.id}" data-p="${esc(p)}" title="Taak weghalen" aria-label="Taak weghalen">${icon('trash-2')}</button></td></tr>`).join('')}
       </tbody></table>`:'<p class="muted" style="padding:12px 0">Nog geen taken. Voeg een taak toe in de planning.</p>'}
-      <div class="dfoot"><button class="btn sm" data-act="addtask" data-id="${esc(p)}">${icon('plus',16)}Taak voor ${p==='Team'?'het team':esc(p)}</button>${p==='Team'?'':`<span class="sp"></span><button class="btn sm ghost" data-act="delmember" data-id="${esc(p)}">${icon('trash-2',16)}${esc(p)} verwijderen</button>`}</div></div></section>`;
+      <div class="dfoot"><button class="btn sm" data-act="addtask" data-id="${esc(p)}">${icon('plus',16)}Taak voor ${p==='Team'?'het team':esc(p)}</button>${p==='Team'?`<span class="sp"></span><button class="btn sm ghost" data-act="delteam">${icon('trash-2',16)}Hele team verwijderen</button>`:`<span class="sp"></span><button class="btn sm ghost" data-act="delmember" data-id="${esc(p)}">${icon('trash-2',16)}${esc(p)} verwijderen</button>`}</div></div></section>`;
   }).join('');
   const allOpen=people.every(p=>UI.open['p'+p]!==false);
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Per teamlid de taken uit de planning, met voortgang en bestede uren. Klik op een taak of het potloodje om naam, fase, eigenaren, datums en kleur te bewerken. Start, deadline en voortgang kun je ook direct in de tabel aanpassen, net als in de planning. Het prullenbakje haalt de taak weg. De uren die je invult worden doorgerekend naar Financiën, in de maand van de deadline van de taak.</p></div><button class="btn" data-act="togpeople">${icon(allOpen?'chevrons-down-up':'chevrons-up-down')}${allOpen?'Alles inklappen':'Alles uitklappen'}</button></div>
-  <div class="toolbar">${tkChips('persoon')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="muted">Vink een taak aan als iemand daar nu mee bezig is; de taak licht dan op.</span></div>
+  <div class="toolbar">${tkChips('persoon')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button>${S.geenTeam?`<button class="btn sm ghost" data-act="backteam" title="${S.plan.filter(t=>t.owners.includes('Team')).length} taken staan op Hele team; ze blijven in de planning en de To-dolijst">Hele team terugzetten</button>`:''}<span class="muted">Vink een taak aan als iemand daar nu mee bezig is; de taak licht dan op.</span></div>
   ${kleurLegenda()}
   <div class="pgrid">${cards}</div>
   ${losHtml()}`;
@@ -2664,6 +2670,8 @@ const ACT={
     const l=g.items.slice(),i=l.findIndex(t=>t.id===a.dataset.id),j=i+(+a.dataset.dir);if(i<0||j<0||j>=l.length)return;
     [l[i],l[j]]=[l[j],l[i]];l.forEach((t,n)=>t[G.key]=n);save();render();
   },
+  delteam(){const n=S.plan.filter(t=>t.owners.includes('Team')).length;if(!confirm(`Het blok “Hele team” uit het Takenoverzicht verwijderen?\n\n${n?`De ${n===1?'taak':n+' taken'} van het hele team blijven in de planning en de To-dolijst. `:''}Je kunt het blok altijd terugzetten.`))return;S.geenTeam=true;save();render();toast('“Hele team” verwijderd uit het Takenoverzicht')},
+  backteam(){S.geenTeam=false;save();render()},
   addmember(){
     const dlg=$('#dlg');
     dlg.innerHTML=`<form id="mf" autocomplete="off"><h3>Teamlid toevoegen</h3><p class="hint" style="margin:-6px 0 12px">Het teamlid krijgt een eigen blok in het Takenoverzicht, komt in de keuzelijsten voor taken en in het aanwezigheidsoverzicht, en krijgt een regel bij de loonkosten.</p><label class="fl" for="mn">Naam</label><input id="mn" required placeholder="Bijvoorbeeld Xavier"><div class="dfoot"><span class="sp"></span><button type="button" class="btn" id="mcancel">Annuleren</button><button class="btn pri" type="submit">Toevoegen</button></div></form>`;
