@@ -367,6 +367,10 @@ table.mt td input[data-f$=".l"]{min-width:180px;text-align:left}
 .pot table.tbl td input.num{min-width:84px}
 .pot-badge{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px}
 .pot-badge .bar.sm{width:80px}
+select.pill[data-v=gecanceld]{background-color:#eceef3;color:var(--muted)}
+tr.canc>td{position:relative}
+tr.canc>td:not(:nth-child(4)):not(:last-child)::after{content:"";position:absolute;left:0;right:0;top:27px;border-top:2px solid var(--ink);pointer-events:none;z-index:1}
+tr.canc>td:not(:nth-child(4)):not(:last-child){opacity:.55}
 select.pill[data-v=besteld]{background-color:var(--warn-soft);color:var(--warn)}
 select.pill[data-v=betaald]{background-color:var(--ok-soft);color:var(--ok)}
 .nlog{margin-top:14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:0}
@@ -738,7 +742,7 @@ const teamList=()=>[...S.team,'Team'];
 const takenList=()=>S.geenTeam?[...S.team]:teamList();   // blok "Hele team" in het Takenoverzicht is te verwijderen
 function syncPeople(){
   PEOPLE.length=0;PEOPLE.push(...S.team,'Fabian','Team');
-  AANW_PEOPLE.length=0;AANW_PEOPLE.push(...S.team);
+  AANW_PEOPLE.length=0;AANW_PEOPLE.push(...S.team.filter(p=>!(S.aanwUit||[]).includes(p)));
 }
 function ensureLoon(naam){
   if(!S.fin.loon.some(x=>x.naam===naam))S.fin.loon.push({id:uid(),naam,rol:'Teamlid',tarief:null,bu:0,u:MONTHS.map(()=>null),toel:'Tarief en begrote uren nog invullen.'});
@@ -942,6 +946,7 @@ function migrate(){
   if(!S.wait)S.wait=defaults().wait;
   if(!S.bes)S.bes=[];
   if(!S.los)S.los=[];
+  if(!S.aanwUit)S.aanwUit=['Daan'];   // Daan staat niet in het aanwezigheidsoverzicht van de meetings (wel in de taken)
   if(!S.log)S.log=logSeed();
   if(!S.meetings)S.meetings=defaults().meetings;
   S.meetings.forEach(m=>{if(m.aanwezig===undefined){   // oud verslagformat naar notulen-opbouw
@@ -1068,18 +1073,18 @@ function ensureExtra(){
   if(!S.finPotV){mk('PR-pakketten',/pr/i);mk('Showroom',/showroom/i);S.finPotV=1}
   S.fin.pot.forEach(p=>{if(!p.items)p.items=[];if(!p.begr)p.begr=[];p.begr.forEach(b=>{if(b.ps===undefined){b.ps=b.prijs!=null;b.tot=null}});p.items.forEach(b=>{if(b.ps===undefined){b.ps=b.prijs!=null;b.tot=null}})});
 }
-const POTSTAT=['Gepland','Besteld','Betaald','Ontvangen'];
+const POTSTAT=['Gepland','Besteld','Betaald','Ontvangen','Gecanceld'];
 function potCalc(p){
   const r=S.fin.kosten.find(x=>x.id===p.kost),bud=r?(+r.begroot||0):0,items=p.items||[],begr=p.begr||[];
   const q=i=>i.aantal==null||i.aantal===''?1:(+i.aantal||0);
   const lt=i=>i.ps?q(i)*(+i.prijs||0):(+i.tot||0);
-  const done=i=>i.status&&i.status!=='Gepland';
-  const tot=sum(items.map(lt)),uitg=sum(items.filter(done).map(lt));
+  const actief=i=>i.status!=='Gecanceld',done=i=>i.status&&i.status!=='Gepland'&&actief(i);
+  const tot=sum(items.filter(actief).map(lt)),uitg=sum(items.filter(done).map(lt));
   const bl=b=>b.ps?q(b)*(+b.prijs||0):(+b.tot||0);
   const bt=sum(begr.map(bl));
   const postW=b=>sum(items.filter(i=>i.bi===b.id&&done(i)).map(lt));
   const ongekoppeld=sum(items.filter(i=>done(i)&&!begr.some(b=>b.id===i.bi)).map(lt));
-  return {bud,tot,uitg,over:bud-tot,pct:bud?tot/bud:0,n:items.length,lt,bl,bt,nb:begr.length,postW,ongekoppeld,bpct:bud?bt/bud:0};
+  return {bud,tot,uitg,over:bud-tot,pct:bud?tot/bud:0,n:items.filter(actief).length,lt,bl,bt,nb:begr.length,postW,ongekoppeld,bpct:bud?bt/bud:0};
 }
 
 function ensureNorm(){
@@ -1692,6 +1697,13 @@ BIND['fin.sc']=key=>{
 BIND['pt.hours']=p=>nf(personHours(p),1)+' u';
 BIND['pt.sub']=p=>{const ts=personTasks(p);const lp=S.fin.loon.find(x=>x.naam===p);return `${ts.length} ${ts.length===1?'taak':'taken'} · gem. ${Math.round(avg(ts.map(tPct)))}% klaar`+(ts.filter(t=>isBezig(t,p)).length?` · ${ts.filter(t=>isBezig(t,p)).length} bezig`:'')+(lp?` · begroot ${nf(lp.bu,0)} u`:'')};
 BIND['pt.res']=p=>{const lp=S.fin.loon.find(x=>x.naam===p);if(!lp)return '';const b=lp.bu||0,h=personHours(p),r=b-h;return `Bestede uren ${nf(h,1)} · ${r>=0?'nog '+nf(r,1)+' u beschikbaar':'<span class="bad-t">'+nf(-r,1)+' u over de begroting</span>'}`};
+BIND['meet.dat']=id=>{const m=S.meet.find(x=>x.id===id);if(!m)return '';return `gepland ${m.datum?fmtD(m.datum):'– datum volgt'}${m.gedaan?` · <b>uitgevoerd ${fmtD(m.gedaan)}</b>`:''}`};
+/* uitvoerdatum ingevuld: status op Uitgevoerd */
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||el.dataset.c!=='meet'||el.dataset.f!=='gedaan')return;const m=S.meet.find(x=>x.id===el.dataset.id);if(!m)return;
+  if(m.gedaan&&(m.status==='Gepland'||m.status==='Verplaatst'))m.status='Uitgevoerd';else if(!m.gedaan&&m.status==='Uitgevoerd')m.status='Gepland';else return;
+  save();const sel=document.querySelector(`select[data-c="meet"][data-id="${m.id}"][data-f="status"]`);if(sel){sel.value=m.status;sel.dataset.v=slug(m.status)}
+  const art=el.closest('article');if(art){art.dataset.t=slug(m.status);const b=art.querySelectorAll('.note-head .badge')[1];if(b)b.outerHTML=m.status==='Uitgevoerd'?badge('ok','Uitgevoerd'):badge('',m.status)}
+  applyBindings();renderTiles2()});
 BIND['meet.title']=id=>{const m=S.meet.find(x=>x.id===id);return esc(m.titel||'Zonder titel')};
 BIND['tile.log']=()=>{const n=S.log.filter(w=>(w.hoog||'').trim()).length;return `${n} van ${S.log.length} weken ingevuld`};
 BIND['log.title']=id=>{const w=S.log.find(x=>x.id===id);if(!w)return '';return esc(w.week?'Week '+w.week:((w.hoog||'').trim().slice(0,40)||'Nieuwe regel'))};
@@ -2167,9 +2179,10 @@ function viewMeet(){
   const list=items.map(m=>{
     const open=!!UI.open['m'+m.id];
     return `<article class="note${open?' open':''}" data-t="${slug(m.status)}" id="m${m.id}">
-      <button class="note-head" data-act="tog" data-id="m${m.id}" aria-expanded="${open}"><span class="chev">${icon('chevron-down')}</span>${badge('meas',m.soort)}<b ${B('meet.title',m.id)}></b>${m.status==='Uitgevoerd'?badge('ok','Uitgevoerd'):badge('',m.status)}<span class="muted nowrap" style="min-width:56px;text-align:right">${m.datum?fmtD(m.datum):'datum volgt'}</span></button>
+      <button class="note-head" data-act="tog" data-id="m${m.id}" aria-expanded="${open}"><span class="chev">${icon('chevron-down')}</span>${badge('meas',m.soort)}<b ${B('meet.title',m.id)}></b>${m.status==='Uitgevoerd'?badge('ok','Uitgevoerd'):badge('',m.status)}<span class="muted nowrap" style="min-width:56px;text-align:right" ${B('meet.dat',m.id)}></span></button>
       <div class="note-body"><div class="ngrid">
-        <div><label>Datum</label>${inpD('meet',m.id,'datum',m.datum)}</div>
+        <div><label>Geplande datum</label>${inpD('meet',m.id,'datum',m.datum)}</div>
+        <div><label>Werkelijk uitgevoerd op</label>${inpD('meet',m.id,'gedaan',m.gedaan)}</div>
         <div><label>Soort moment</label>${selN('meet',m.id,'soort',MSOORT,m.soort).replace('data-c','data-re="1" data-c')}</div>
         <div><label>Status</label>${selP('meet',m.id,'status',MSTAT,m.status)}</div>
         <div><label>Subdoel</label>${selN('meet',m.id,'sd',SDOPT,m.sd)}</div>
@@ -2233,11 +2246,11 @@ function potHtml(p){
     <td style="min-width:170px">${inpT('fin.pot',p.id,'begr.'+i+'.fin',b.fin||'','Invullen')}</td>
     <td style="min-width:200px">${txa('fin.pot',p.id,'begr.'+i+'.toel',b.toel,'Toelichting op deze post')}</td>
     <td><button class="icon-btn" data-act="delbegr" data-id="${p.id}" data-i="${i}" title="Post uit de begroting verwijderen" aria-label="Post uit de begroting verwijderen">${icon('trash-2')}</button></td></tr>`).join('');
-  const rows=(p.items||[]).map((it,i)=>`<tr>
+  const rows=(p.items||[]).map((it,i)=>`<tr${it.status==='Gecanceld'?' class="canc"':''}>
     <td style="min-width:200px">${selN('fin.pot',p.id,'items.'+i+'.bi',potBiOptsI(p,it),it.bi||'')}</td>
     <td style="min-width:230px">${it.ps?`<div class="bps">${inpN('fin.pot',p.id,'items.'+i+'.aantal',it.aantal,'placeholder="Aantal" aria-label="Aantal"')}<span class="muted">×</span>${inpN('fin.pot',p.id,'items.'+i+'.prijs',it.prijs,'placeholder="€ per stuk" aria-label="Prijs per stuk"')}</div>`:`<div class="bps">${inpN('fin.pot',p.id,'items.'+i+'.tot',it.tot,'placeholder="Totaalprijs (€)" aria-label="Totaalprijs van dit artikel"')}</div>`}<label class="chk-in" style="margin:6px 0 0"><input type="checkbox" class="chkb" ${da('fin.pot',p.id,'items.'+i+'.ps')} data-re="1" ${it.ps?'checked':''}>Aantal en prijs per stuk invullen</label></td>
     <td class="r nowrap" style="font-weight:700" ${B('pot.it',p.id+'|'+i)}></td>
-    <td style="width:130px">${selP('fin.pot',p.id,'items.'+i+'.status',POTSTAT,it.status||'Gepland')}</td>
+    <td style="width:130px">${selP('fin.pot',p.id,'items.'+i+'.status',POTSTAT,it.status||'Gepland').replace('data-c','data-re="1" data-c')}</td>
     <td style="min-width:170px">${inpT('fin.pot',p.id,'items.'+i+'.fin',it.fin||'','Invullen')}</td>
     <td style="min-width:200px">${txa('fin.pot',p.id,'items.'+i+'.toel',it.toel,'Toelichting of link')}</td>
     <td><button class="icon-btn" data-act="delart" data-id="${p.id}" data-i="${i}" title="Artikel verwijderen" aria-label="Artikel verwijderen">${icon('trash-2')}</button></td></tr>`).join('');
@@ -2257,7 +2270,7 @@ function potHtml(p){
       <tr><td colspan="8" class="hint" ${B('pot.bunl',p.id)}></td></tr></tfoot></table></div>`:'<p class="hint" style="margin:10px 0">Nog geen posten.</p>'}
 
       <h4 class="pot-h"><span class="pot-n">2</span>Werkelijke kosten</h4>
-      <div class="toolbar" style="margin-top:0"><span class="muted">Kies per regel de begrote post. Alleen regels met status “Besteld”, “Betaald” of “Ontvangen” tellen mee als werkelijk uitgegeven.</span><span class="grow"></span><button class="btn cta sm" data-act="addart" data-id="${p.id}">${icon('plus',16)}Artikel toevoegen</button></div>
+      <div class="toolbar" style="margin-top:0"><span class="muted">Kies per regel de begrote post. Alleen regels met status “Besteld”, “Betaald” of “Ontvangen” tellen mee als werkelijk uitgegeven. “Gecanceld” telt nergens mee.</span><span class="grow"></span><button class="btn cta sm" data-act="addart" data-id="${p.id}">${icon('plus',16)}Artikel toevoegen</button></div>
       ${(p.items||[]).length?`<div class="tw"><table class="tbl"><thead><tr><th>Begrote post</th><th>Bedrag</th><th class="r">Totaal</th><th>Status</th><th>Financieringsmethode</th><th>Toelichting</th><th></th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><td>Totaal artikelen</td><td></td><td class="r" ${B('pot.tot',p.id)}></td><td colspan="4"></td></tr></tfoot></table></div>`:'<p class="hint" style="margin:10px 0">Nog geen artikelen.</p>'}
       <div style="margin-top:12px"><button class="btn sm" data-act="delpot" data-id="${p.id}">${icon('trash-2',16)}Dit onderdeel verwijderen</button></div>
