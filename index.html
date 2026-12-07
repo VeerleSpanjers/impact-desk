@@ -138,9 +138,7 @@ table.tbl.td td{vertical-align:middle}
 table.tbl.td td.cb{width:44px}
 table.tbl.td th:nth-child(2){width:44%}
 .tbl.td tr.td-week td{background:#f5f7fb;font-weight:800;font-size:12.5px;color:var(--muted);padding-top:6px;padding-bottom:6px}
-.los-bij{font-size:11.5px;color:var(--blue);font-weight:700;margin-top:3px}
 .td-info{font-size:12px;color:var(--muted);margin-left:16px}
-.td-herpl{color:var(--warn);font-weight:700}
 .td-wie{font-size:13px}
 .td-klaar .tlink{color:var(--muted);text-decoration:line-through}
 .td-move{white-space:nowrap;width:76px}
@@ -1664,7 +1662,7 @@ BIND['fin.lBin']=id=>String(r2(fc().loon.find(x=>x.id===id).begr));
 BIND['fin.rowBin']=id=>String(r2(fc().rows.find(x=>x.id===id).b));
 BIND['fin.rowNote']=id=>{const r=S.fin.kosten.find(x=>x.id===id);return r&&r.begroot!=null?`Handmatig aangepast · som van personen: ${eur(fc().loonSum)}`:'Som van de begrote loonkosten per persoon'};
 BIND['fin.lA']=id=>{const x=fc().loon.find(y=>y.id===id);return x.uren>0?afwHtml(x.kosten,x.begr,2):'<span class="muted">–</span>'};
-BIND['fin.au']=a=>{const [id,i]=a.split('|');const v=fc().loon.find(x=>x.id===id).au[+i];return v?nf(v,1):'<span class="muted">0</span>'};
+BIND['fin.au']=a=>{const [id,i]=a.split('|');const v=fc().loon.find(x=>x.id===id).au[+i];if(v)return nf(v,1);const p=S.fin.loon.find(x=>x.id===id);return p&&S.team.includes(p.naam)?'<span class="muted">0</span>':''};
 BIND['fin.unm']=()=>{const u=fc().unmapped;return u?`${nf(u,1)} uur uit het Takenoverzicht (bijvoorbeeld bij “Hele team”) hoort niet bij een persoon in dit overzicht en wordt niet doorgerekend. Registreer die uren per persoon.`:''};
 BIND['pt.mon']=id=>{const t=S.plan.find(x=>x.id===id);if(!t||!t.end)return '';const m=+t.end.slice(5,7)-1,y=+t.end.slice(0,4),idx=MIDX(t.end);const real=MONL[m]+(y!==2026?' '+y:'');const fm=['september','oktober','november','december','januari'][idx];return real===fm||real.startsWith(fm)?`telt mee in ${fm}`:`${real}: telt mee in ${fm}`};
 BIND['fin.mU']=i=>nf(fc().mU[+i],1);
@@ -2276,9 +2274,9 @@ function viewFin(){
     <td style="min-width:260px">${txa('fin.kosten',r.id,'toel',r.toel,'Toelichting op afwijking')}</td>
     <td>${r.auto?'':del('delcost',r.id)}</td></tr>`).join('');
   const loon=S.fin.loon.map(p=>`<tr>
-    <td class="stk" style="min-width:140px"><input class="" ${da('fin.loon',p.id,'naam')} value="${esc(p.naam)}" placeholder="Naam" style="font-weight:700"><div class="hint" style="margin:2px 0 0">${esc(p.rol)}</div></td>
+    <td class="stk" style="min-width:140px"><input class="" ${da('fin.loon',p.id,'naam')} value="${esc(p.naam)}" placeholder="Naam" style="font-weight:700"><div class="hint" style="margin:2px 0 0">${esc(p.rol)}${S.team.includes(p.naam)?'':' · uren hier invullen'}</div></td>
     <td style="width:96px">${inpN('fin.loon',p.id,'tarief',p.tarief,'placeholder="€/uur"')}</td>
-    ${MONTHS.map((m,i)=>`<td class="mn"><div class="au" ${B('fin.au',p.id+'|'+i)}></div>${inpN('fin.loon',p.id,'u.'+i,p.u[i],'placeholder="+0" title="Extra uren (handmatig) bovenop de uren uit het Takenoverzicht"')}</td>`).join('')}
+    ${MONTHS.map((m,i)=>`<td class="mn"><div class="au" ${B('fin.au',p.id+'|'+i)}></div>${S.team.includes(p.naam)&&!(+p.u[i])?'':inpN('fin.loon',p.id,'u.'+i,p.u[i],S.team.includes(p.naam)?'title="Eerder met de hand ingevulde uren, bovenop het Takenoverzicht"':'placeholder="uren" title="Vul hier de uren van deze maand in"')}</td>`).join('')}
     <td class="r" ${B('fin.lU',p.id)}></td>
     <td class="r" style="font-weight:700" ${B('fin.lK',p.id)}></td>
     <td style="width:90px">${inpN('fin.loon',p.id,'bu',p.bu)}</td>
@@ -2303,7 +2301,7 @@ function viewFin(){
   ${(S.fin.pot||[]).map(potHtml).join('')}
 
   <h3 class="sec-title">Loonkosten per persoon per maand</h3>
-  <div class="toolbar" style="margin-top:0"><span class="muted" style="max-width:80ch">Het uurtarief vul je hier in. De uren komen automatisch uit het Takenoverzicht, in de maand van de deadline van de taak. Heb je extra uren die daar niet in staan, typ ze dan onder het getal.</span><span class="grow"></span><button class="btn cta sm" data-act="addloon">${icon('plus',16)}Persoon toevoegen</button></div>
+  <div class="toolbar" style="margin-top:0"><span class="muted" style="max-width:80ch">Het uurtarief vul je hier in. De uren van teamleden komen uit het Takenoverzicht. Wie niet in het team zit, zoals Fabian, vul je hier in het vakje in.</span><span class="grow"></span><button class="btn cta sm" data-act="addloon">${icon('plus',16)}Persoon toevoegen</button></div>
   <div class="tw"><table class="tbl"><thead><tr><th class="stk">Persoon</th><th>Tarief €/u</th>${MONTHS.map(m=>`<th class="r">${m}<br><span style="font-weight:500;text-transform:none;letter-spacing:0">uren</span></th>`).join('')}<th class="r">Totaal uren</th><th class="r">Loonkosten</th><th>Begrote uren</th><th class="r">Begroot (€)</th><th class="r">Afwijking</th><th>Toelichting</th><th></th></tr></thead><tbody>${loon}${losFinRows()}</tbody>
   <tfoot><tr><td class="stk">Totaal uren per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mU',i)}></td>`).join('')}<td class="r" ${B('fin.lUt')}></td><td class="r" ${B('fin.lKt')}></td><td></td><td class="r" ${B('fin.lBt')}></td><td class="r" ${B('fin.lAt')}></td><td colspan="2"></td></tr>
   <tr><td class="stk">Loonkosten per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mK',i)}></td>`).join('')}<td colspan="7"></td></tr></tfoot></table></div>
@@ -2353,7 +2351,7 @@ function viewPakketten(){
   const edit=blokken.map(b=>`<div class="bked"><span>Van week</span><input class="num" type="number" min="1" max="30" ${da('blokken',b.id,'van')} value="${b.van}" data-re="1"><span>t/m week</span><input class="num" type="number" min="1" max="30" ${da('blokken',b.id,'tot')} value="${b.tot}" data-re="1"><span class="muted">${blokRange(b)}</span>${del('delblok',b.id,'Blok verwijderen')}</div>`).join('');
   if(UI.open.bkEdit===undefined)UI.open.bkEdit=false;
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Geef iedereen per blok van twee weken een takenpakket. Zo zie je voor jezelf per persoon waar ze in die weken mee bezig zijn en wat af moet zijn.</p></div></div>
-  <div class="toolbar">${tkChips('pakket')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button>${S.geenTeam?`<button class="btn sm ghost" data-act="backteam" title="${S.plan.filter(t=>t.owners.includes('Team')).length} taken staan op Hele team; ze blijven in de planning en de To-dolijst">Hele team terugzetten</button>`:''}<span class="grow"></span><button class="btn sm" data-act="autoblok" title="Zet openstaande taken zonder pakket in het blok waarin hun deadline valt (afgeronde taken blijven buiten de pakketten)">Verdeel taken zonder pakket op deadline</button></div>
+  <div class="toolbar">${tkChips('pakket')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="grow"></span><button class="btn sm" data-act="autoblok" title="Zet openstaande taken zonder pakket in het blok waarin hun deadline valt (afgeronde taken blijven buiten de pakketten)">Verdeel taken zonder pakket op deadline</button></div>
   ${kleurLegenda()}
   ${blocks}
   <section class="sd${noneOpen?' open':''}" id="bkNone"><button class="sd-head" data-act="tog" data-id="bkNone" aria-expanded="${noneOpen}"><span class="chev">${icon('chevron-down',20)}</span><span class="sd-title"><b>Nog niet in een pakket</b> · ${un.length} ${un.length===1?'taak':'taken'}</span></button>
@@ -2364,10 +2362,9 @@ function viewPakketten(){
 }
 /* Losse uren: mensen die niet in het projectteam zitten, bijvoorbeeld stagiairs */
 const losU=x=>+x.uren||0, losK=x=>{const p=losPersoon(x);return losU(x)*(+(p?p.tarief:x.tarief)||0)};
-BIND['los.t']=id=>{const x=S.los.find(y=>y.id===id),p=x&&losPersoon(x);return p?`Telt bij ${esc(p.naam)}${p.tarief?` met ${eur(p.tarief,2)}`:''}`:''};
 function losHtml(){
   const namen=[...new Set([...S.los.map(x=>(x.naam||'').trim()),...S.fin.loon.map(p=>p.naam)].filter(Boolean))];
-  const rows=S.los.map(x=>`<tr><td style="width:160px">${inpD('los',x.id,'datum',x.datum)}</td><td style="min-width:160px"><input type="text" list="losnamen" ${da('los',x.id,'naam')} value="${esc(x.naam)}" placeholder="Naam"></td><td style="min-width:120px">${inpT('los',x.id,'rol',x.rol,'Bijv. stagiair')}</td><td style="min-width:240px">${txa('los',x.id,'wat',x.wat,'Waar zijn de uren aan besteed?')}</td><td style="width:90px">${inpN('los',x.id,'uren',x.uren,'placeholder="0"')}</td><td style="width:100px">${inpN('los',x.id,'tarief',x.tarief,'placeholder="–"')}<div class="los-bij" ${B('los.t',x.id)}></div></td><td class="r nowrap" ${B('los.k',x.id)}></td><td>${del('dellos',x.id,'Regel verwijderen')}</td></tr>`).join('');
+  const rows=S.los.map(x=>`<tr><td style="width:160px">${inpD('los',x.id,'datum',x.datum)}</td><td style="min-width:160px"><input type="text" list="losnamen" ${da('los',x.id,'naam')} value="${esc(x.naam)}" placeholder="Naam"></td><td style="min-width:120px">${inpT('los',x.id,'rol',x.rol,'Bijv. stagiair')}</td><td style="min-width:240px">${txa('los',x.id,'wat',x.wat,'Waar zijn de uren aan besteed?')}</td><td style="width:90px">${inpN('los',x.id,'uren',x.uren,'placeholder="0"')}</td><td style="width:100px">${inpN('los',x.id,'tarief',x.tarief,'placeholder="–"')}</td><td class="r nowrap" ${B('los.k',x.id)}></td><td>${del('dellos',x.id,'Regel verwijderen')}</td></tr>`).join('');
   return `<div id="losbox"><h3 class="sec-title">Losse uren (niet in het projectteam)</h3>
   <div class="toolbar" style="margin-top:0"><span class="muted" ${B('los.sum')}></span><span class="grow"></span><button class="btn cta sm" data-act="addlos">${icon('plus',16)}Losse uren toevoegen</button></div>
   <datalist id="losnamen">${namen.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
@@ -2401,7 +2398,7 @@ function viewTaken(){
   }).join('');
   const allOpen=people.every(p=>UI.open['p'+p]!==false);
   return `<div class="panel-head"><div><h2>Takenoverzicht</h2><p>Per teamlid de taken uit de planning, met voortgang en bestede uren. Klik op een taak of het potloodje om naam, fase, eigenaren, datums en kleur te bewerken. Start, deadline en voortgang kun je ook direct in de tabel aanpassen, net als in de planning. Het prullenbakje haalt de taak weg. De uren die je invult worden doorgerekend naar Financiën, in de maand van de deadline van de taak.</p></div><button class="btn" data-act="togpeople">${icon(allOpen?'chevrons-down-up':'chevrons-up-down')}${allOpen?'Alles inklappen':'Alles uitklappen'}</button></div>
-  <div class="toolbar">${tkChips('persoon')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button>${S.geenTeam?`<button class="btn sm ghost" data-act="backteam" title="${S.plan.filter(t=>t.owners.includes('Team')).length} taken staan op Hele team; ze blijven in de planning en de To-dolijst">Hele team terugzetten</button>`:''}<span class="muted">Vink een taak aan als iemand daar nu mee bezig is; de taak licht dan op.</span></div>
+  <div class="toolbar">${tkChips('persoon')}<button class="btn sm" data-act="addmember">${icon('plus',16)}Teamlid toevoegen</button><button class="btn sm" data-act="addlos">${icon('plus',16)}Losse uren</button><span class="muted">Vink een taak aan als iemand daar nu mee bezig is; de taak licht dan op.</span></div>
   ${kleurLegenda()}
   <div class="pgrid">${cards}</div>
   ${losHtml()}`;
@@ -2425,8 +2422,8 @@ function tdGroups(){
   return {per,key,groups,all,open,done:all.filter(tdDone).sort((a,b)=>(a.end||'9999').localeCompare(b.end||'9999')||(a.start||'').localeCompare(b.start||''))};
 }
 function tdRow(t,g,per){
-  const done=tdDone(t),last=(t.herpl||[]).slice(-1)[0];
-  const info=[per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,last?`<span class="td-herpl">herpland: was ${fmtD(last.van)}</span>`:'',done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
+  const done=tdDone(t);
+  const info=[per==='fase'?(t.end?'W'+weekOf(t.end):''):t.fase,done&&t.klaarOp?'klaar op '+fmtD(t.klaarOp):'',tdLate(t)&&per==='fase'?'<span class="bad-t">te laat</span>':''].filter(Boolean).join(' · ');
   return `<tr class="${done?'td-klaar':''}"><td class="cb"><input type="checkbox" class="chkb" data-todo="${t.id}" ${done?'checked':''} aria-label="Klaar: ${esc(t.naam)}" title="Vink af als de taak klaar is"></td>
     <td><span class="dot" style="background:${t.kleur||FCOL[t.fase]}"></span><button class="tlink" data-act="edittask" data-id="${t.id}" title="Taak bewerken">${esc(t.naam)}</button><div class="td-info">${info}</div></td>
     <td class="td-wie">${esc(t.owners.map(o=>o==='Team'?'Hele team':o).join(', ')||'–')}</td>
@@ -2670,8 +2667,7 @@ const ACT={
     const l=g.items.slice(),i=l.findIndex(t=>t.id===a.dataset.id),j=i+(+a.dataset.dir);if(i<0||j<0||j>=l.length)return;
     [l[i],l[j]]=[l[j],l[i]];l.forEach((t,n)=>t[G.key]=n);save();render();
   },
-  delteam(){const n=S.plan.filter(t=>t.owners.includes('Team')).length;if(!confirm(`Het blok “Hele team” uit het Takenoverzicht verwijderen?\n\n${n?`De ${n===1?'taak':n+' taken'} van het hele team blijven in de planning en de To-dolijst. `:''}Je kunt het blok altijd terugzetten.`))return;S.geenTeam=true;save();render();toast('“Hele team” verwijderd uit het Takenoverzicht')},
-  backteam(){S.geenTeam=false;save();render()},
+  delteam(){const n=S.plan.filter(t=>t.owners.includes('Team')).length;if(!confirm(`Het blok “Hele team” uit het Takenoverzicht verwijderen?\n\n${n?`De ${n===1?'taak':n+' taken'} van het hele team blijven in de planning en de To-dolijst. `:''}`))return;S.geenTeam=true;save();render();toast('“Hele team” verwijderd uit het Takenoverzicht')},
   addmember(){
     const dlg=$('#dlg');
     dlg.innerHTML=`<form id="mf" autocomplete="off"><h3>Teamlid toevoegen</h3><p class="hint" style="margin:-6px 0 12px">Het teamlid krijgt een eigen blok in het Takenoverzicht, komt in de keuzelijsten voor taken en in het aanwezigheidsoverzicht, en krijgt een regel bij de loonkosten.</p><label class="fl" for="mn">Naam</label><input id="mn" required placeholder="Bijvoorbeeld Xavier"><div class="dfoot"><span class="sp"></span><button type="button" class="btn" id="mcancel">Annuleren</button><button class="btn pri" type="submit">Toevoegen</button></div></form>`;
