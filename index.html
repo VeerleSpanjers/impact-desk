@@ -139,6 +139,8 @@ table.tbl.td td.cb{width:44px}
 table.tbl.td th:nth-child(2){width:44%}
 .tbl.td tr.td-week td{background:#f5f7fb;font-weight:800;font-size:12.5px;color:var(--muted);padding-top:6px;padding-bottom:6px}
 .mt-soort{display:block;flex:1;padding:6px 2px;font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--ink);text-align:left}
+.aanwh-duur{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:4px}
+.aanwh-duur input.num{width:52px;padding:2px 6px}
 .td-info{font-size:12px;color:var(--muted);margin-left:16px}
 .td-wie{font-size:13px}
 .td-klaar .tlink{color:var(--muted);text-decoration:line-through}
@@ -1451,10 +1453,23 @@ function autoHours(){
 }
 /* losse uren op de naam van iemand uit het loonoverzicht horen bij die persoon, met diens uurtarief */
 const losPersoon=x=>{const n=(x.naam||'').trim().toLowerCase();return n?S.fin.loon.find(p=>(p.naam||'').trim().toLowerCase()===n):null};
+/* Meeting-uren: iedereen die (online) aanwezig was krijgt de duur van de meeting, in de maand van die meeting */
+const mtDuur=m=>m.duur==null?1:+m.duur||0;
+function meetHours(){
+  const a={};
+  (S.meetings||[]).forEach(m=>{
+    if(!m.aanw||!m.datum||!mtDuur(m))return;
+    const i=MIDX(m.datum);if(i<0)return;
+    Object.entries((S.aanw||{})[m.id]||{}).forEach(([p,c])=>{if(c&&(c.s==='Aanwezig'||c.s==='Online aanwezig'))(a[p]=a[p]||MONTHS.map(()=>0))[i]+=mtDuur(m)});
+  });
+  return a;
+}
+const meetUrenVan=p=>S.team.includes(p)?sum(meetHours()[p]||[]):0;
 function finCalc(){
-  const AH=autoHours();
+  const AH=autoHours(),MH=meetHours();
   const loon=S.fin.loon.map(p=>{
     const au=(AH[p.naam]||MONTHS.map(()=>0)).slice();(S.los||[]).forEach(x=>{if(S.team.includes(p.naam)&&losPersoon(x)===p)au[MIDX(x.datum||todayStr())]+=+x.uren||0});
+    if(S.team.includes(p.naam)&&MH[p.naam])MH[p.naam].forEach((h,i)=>au[i]+=h);
     const u=MONTHS.map((_,i)=>au[i]+(+p.u[i]||0));
     const uren=sum(u),kosten=uren*(p.tarief||0),begr=p.begr!=null?p.begr:(p.bu||0)*(p.tarief||0);
     return {id:p.id,uren,kosten,begr,afw:kosten-begr,au,u,tarief:p.tarief||0};
@@ -1504,7 +1519,7 @@ BIND['tile.kpi']=()=>pctTxt(allPct())+' van de normen';
 BIND['tile.risks']=()=>{const o=S.risks.filter(r=>!['Opgelost','Gesloten'].includes(r.status)).length;const m=Math.max(0,...S.risks.map(score));return `${o} open · max score ${m}`};
 BIND['tile.notes']=()=>{const k=S.notes.filter(noteDone).length;return `${S.notes.length-k} actueel · ${k} afgerond`};
 BIND['tile.fin']=()=>{const c=fc();return c.totB?`${Math.round(c.totW/c.totB*100)}% van begroting`:'–'};
-BIND['tile.taken']=()=>nf(sum(S.plan.map(t=>sum(Object.values(t.uren||{}))))+sum((S.los||[]).map(x=>x.uren)),0)+' uur geregistreerd';
+BIND['tile.taken']=()=>nf(sum(S.plan.map(t=>sum(Object.values(t.uren||{}))))+sum((S.los||[]).map(x=>x.uren))+sum((S.team||[]).map(meetUrenVan)),0)+' uur geregistreerd';
 BIND['tile.plan']=()=>pctTxt(avg(S.plan.map(t=>tPct(t)/100)))+' voortgang';
 
 /* KPI */
@@ -1706,7 +1721,7 @@ BIND['fin.sc']=key=>{
 
 /* taken */
 BIND['pt.hours']=p=>nf(personHours(p),1)+' u';
-BIND['pt.sub']=p=>{const ts=personTasks(p);const lp=S.fin.loon.find(x=>x.naam===p);return `${ts.length} ${ts.length===1?'taak':'taken'} · gem. ${Math.round(avg(ts.map(tPct)))}% klaar`+(ts.filter(t=>isBezig(t,p)).length?` · ${ts.filter(t=>isBezig(t,p)).length} bezig`:'')+(lp?` · begroot ${nf(lp.bu,0)} u`:'')};
+BIND['pt.sub']=p=>{const ts=personTasks(p);const lp=S.fin.loon.find(x=>x.naam===p);return `${ts.length} ${ts.length===1?'taak':'taken'} · gem. ${Math.round(avg(ts.map(tPct)))}% klaar`+(ts.filter(t=>isBezig(t,p)).length?` · ${ts.filter(t=>isBezig(t,p)).length} bezig`:'')+(lp?` · begroot ${nf(lp.bu,0)} u`:'')+(meetUrenVan(p)?` · meetings ${nf(meetUrenVan(p),1)} u`:'')};
 BIND['pt.res']=p=>{const lp=S.fin.loon.find(x=>x.naam===p);if(!lp)return '';const b=lp.bu||0,h=personHours(p),r=b-h;return `Bestede uren ${nf(h,1)} · ${r>=0?'nog '+nf(r,1)+' u beschikbaar':'<span class="bad-t">'+nf(-r,1)+' u over de begroting</span>'}`};
 BIND['meet.dat']=id=>{const m=S.meet.find(x=>x.id===id);if(!m)return '';return `gepland ${m.datum?fmtD(m.datum):'– datum volgt'}${m.gedaan?` · <b>uitgevoerd ${fmtD(m.gedaan)}</b>`:''}`};
 /* uitvoerdatum ingevuld: status op Uitgevoerd */
@@ -2059,6 +2074,7 @@ function viewMeetings(){
     return `<article class="mtg" id="g${m.id}">
       <div class="mtg-head">
         <div><label class="fl">Soort</label>${mtSoort(m)}</div>
+        <div><label class="fl">Duur (uren)</label>${inpN('meetings',m.id,'duur',mtDuur(m),'min="0"')}</div>
         <div><label class="fl">Datum</label>${inpD('meetings',m.id,'datum',m.datum).replace('data-c','data-re="1" data-c')}</div>
         <div><label class="fl">Tijd</label><input type="time" ${da('meetings',m.id,'tijd')} value="${esc(m.tijd)}"></div>
         <div class="wd"><label class="fl">Met wie</label>${inpT('meetings',m.id,'wie',m.wie,'Wie doen er mee?')}</div>
@@ -2091,7 +2107,7 @@ function viewMeetings(){
   const sel=(m,p)=>{const c=aanwCell(m.id,p);
     return `<div class="acell">${selP('aanw.'+m.id,null,p+'.s',AANW_STAT,c.s).replace('data-c','data-re="1" data-c')}${c.s==='Afwezig'?`<input ${da('aanw.'+m.id,null,p+'.r')} value="${esc(c.r)}" placeholder="Reden" aria-label="Reden van afwezigheid ${esc(p)}">`:''}</div>`};
   const cnt=(p,st)=>allTm.filter(m=>aanwCell(m.id,p).s===st).length;
-  const head=m=>`<th class="aanwh"><div class="aanwh-top">${mtSoort(m)}<button class="icon-btn" data-act="aanwoff" data-id="${m.id}" title="Uit het overzicht halen (de meeting blijft bestaan)" aria-label="Uit het overzicht halen">×</button></div><div class="aanwh-dt">${inpD('meetings',m.id,'datum',m.datum).replace('data-c','data-re="1" data-c')}<input type="time" ${da('meetings',m.id,'tijd')} value="${esc(m.tijd)}" aria-label="Tijd"></div><button class="linkbtn" data-act="aanwall" data-id="${m.id}">Iedereen aanwezig</button></th>`;
+  const head=m=>`<th class="aanwh"><div class="aanwh-top">${mtSoort(m)}<button class="icon-btn" data-act="aanwoff" data-id="${m.id}" title="Uit het overzicht halen (de meeting blijft bestaan)" aria-label="Uit het overzicht halen">×</button></div><div class="aanwh-dt">${inpD('meetings',m.id,'datum',m.datum).replace('data-c','data-re="1" data-c')}<input type="time" ${da('meetings',m.id,'tijd')} value="${esc(m.tijd)}" aria-label="Tijd"></div><label class="aanwh-duur">Duur ${inpN('meetings',m.id,'duur',mtDuur(m),'min="0" aria-label="Duur in uren"')} uur</label><button class="linkbtn" data-act="aanwall" data-id="${m.id}">Iedereen aanwezig</button></th>`;
   const aanwBody=`<div class="toolbar" style="margin:12px 0 8px"><label>Toon <select data-ui="f.aanwf">${opt([['vanaf','Vorige week en komende weken'],['alle','Alle meetings']],af)}</select></label><span class="grow"></span><button class="btn sm cta" data-act="aanwadd">${icon('plus',16)}Meeting toevoegen aan overzicht</button></div>`+
   (!tm.length?'<p class="muted" style="padding:6px 0 0">Geen meetings in dit overzicht met dit filter. Voeg er een toe, of kies “Alle meetings”.</p>'
   :`<p class="hint" style="margin:0 0 8px">Per kolom bepaal je zelf de datum en de tijd. Bij “Afwezig” kun je een reden invullen. Kies “Aanwezig” voor fysiek en “Online aanwezig” als iemand online meedeed. Het percentage is aanwezig (fysiek en online) ÷ alle ingevulde meetings, zonder de meetings waarbij iemand vrij of op vakantie was. Elke week staat er een wekelijkse teammeeting in; extra meetings voeg je toe met de knop hierboven of met het vinkje “Aanwezigheid” bij de meeting.</p>
@@ -2325,7 +2341,7 @@ function viewFin(){
   <section class="sd pot${UI.open.potloon?' open':''}" id="potloon">
     <button class="sd-head" data-act="tog" data-id="potloon" aria-expanded="${!!UI.open.potloon}"><span class="chev">${icon('chevron-down',20)}</span><span class="sd-title"><b>Loonkosten</b> · per persoon per maand</span><span class="pot-badge" ${B('loon.badge')}></span></button>
     <div class="sd-body">
-  <div class="toolbar" style="margin-top:12px"><span class="muted" style="max-width:80ch">Het uurtarief vul je hier in. De uren van teamleden komen uit het Takenoverzicht. Wie niet in het team zit, zoals Fabian, vul je hier in het vakje in.</span><span class="grow"></span><button class="btn cta sm" data-act="addloon">${icon('plus',16)}Persoon toevoegen</button></div>
+  <div class="toolbar" style="margin-top:12px"><span class="muted" style="max-width:80ch">Het uurtarief vul je hier in. De uren van teamleden komen uit het Takenoverzicht en uit de aanwezigheid bij meetings. Wie niet in het team zit, zoals Fabian, vul je hier in het vakje in.</span><span class="grow"></span><button class="btn cta sm" data-act="addloon">${icon('plus',16)}Persoon toevoegen</button></div>
   <div class="tw"><table class="tbl"><thead><tr><th class="stk">Persoon</th><th>Tarief €/u</th>${MONTHS.map(m=>`<th class="r">${m}<br><span style="font-weight:500;text-transform:none;letter-spacing:0">uren</span></th>`).join('')}<th class="r">Totaal uren</th><th class="r">Loonkosten</th><th>Begrote uren</th><th class="r">Begroot (€)</th><th class="r">Afwijking</th><th>Toelichting</th><th></th></tr></thead><tbody>${loon}${losFinRows()}</tbody>
   <tfoot><tr><td class="stk">Totaal uren per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mU',i)}></td>`).join('')}<td class="r" ${B('fin.lUt')}></td><td class="r" ${B('fin.lKt')}></td><td></td><td class="r" ${B('fin.lBt')}></td><td class="r" ${B('fin.lAt')}></td><td colspan="2"></td></tr>
   <tr><td class="stk">Loonkosten per maand</td><td></td>${MONTHS.map((m,i)=>`<td class="r" ${B('fin.mK',i)}></td>`).join('')}<td colspan="7"></td></tr></tfoot></table></div>
@@ -2679,8 +2695,9 @@ const ACT={
     const uren=personHours(p),n=personTasks(p).length;
     if(!confirm(`${p} uit het Takenoverzicht verwijderen?\n\n${n?`De ${n===1?'taak':n+' taken'} van ${p} blijven in de planning. Taken zonder andere eigenaar komen bij “Hele team”.\n`:''}${uren?`De ${nf(uren,1)} geregistreerde uren blijven meetellen in Financiën.\n`:''}${p} verdwijnt ook uit het aanwezigheidsoverzicht.`))return;
     ensureLoon(p);
-    const lp=S.fin.loon.find(x=>x.naam===p),au=autoHours()[p];
-    if(au)lp.u=MONTHS.map((_,i)=>((+lp.u[i]||0)+au[i])||null);
+    const lp=S.fin.loon.find(x=>x.naam===p),au=autoHours()[p],mu=meetHours()[p];
+    if(au||mu)lp.u=MONTHS.map((_,i)=>((+lp.u[i]||0)+(au?au[i]:0)+(mu?mu[i]:0))||null);
+    Object.values(S.aanw||{}).forEach(c=>{delete c[p]});
     S.plan.forEach(t=>{if(!t.owners.includes(p))return;t.owners=t.owners.filter(o=>o!==p);if(!t.owners.length)t.owners=['Team'];if(t.uren)delete t.uren[p];if(t.bezig)delete t.bezig[p]});
     if(!sum(lp.u)&&!(+lp.bu)&&lp.begr==null)S.fin.loon=S.fin.loon.filter(x=>x!==lp);
     S.team=S.team.filter(x=>x!==p);syncPeople();if(UI.f.plan===p)UI.f.plan='';
